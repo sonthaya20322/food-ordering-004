@@ -206,14 +206,37 @@ test("date picker: today is the max, 30 days back is the min, past days are read
     expect((await r.json()).error.code).toBe(code);
   }
 
-  // a past day opens read-only: no action buttons at all
+  // an unfinished order left over from yesterday (unique seq per project so runs never collide)
   const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
-  await input.fill(yesterday);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(yesterday);
-  await expect(page.getByText("ดูย้อนหลังอย่างเดียว")).toBeVisible();
-  await expect(page.locator('[data-testid="order-card"] button')).toHaveCount(0);
-  await page.getByRole("button", { name: "กลับวันนี้" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ออเดอร์วันนี้");
+  const seq = test.info().project.name.startsWith("desktop") ? 901 : 902;
+  const orderNo = String(seq);
+  const staleId = await withDb(async (c) => {
+    await c.query("DELETE FROM order_004_tb WHERE order_date = ? AND queue_seq = ?", [yesterday, seq]);
+    const [r] = await c.query<import("mysql2/promise").ResultSetHeader>(
+      `INSERT INTO order_004_tb (order_date, queue_seq, order_no, customer_name, total_satang, status, tracking_token, idempotency_key)
+       VALUES (?, ?, ?, 'ค้างเมื่อวาน', 1000, 'Pending', ?, ?)`,
+      [yesterday, seq, orderNo, randomUUID().replace(/-/g, "").padEnd(43, "x"), randomUUID()],
+    );
+    return r.insertId;
+  });
+  try {
+    // today: it shows in the "left over" section and can still be worked on
+    await page.reload();
+    const staleSection = page.getByRole("region", { name: /ค้างจากวันก่อน/ });
+    await expect(staleSection.locator(`[data-order-no="${orderNo}"]`).getByRole("button", { name: "เริ่มทำ" })).toBeVisible();
+
+    // that past day opens read-only: the order is listed but has no action button
+    await input.fill(yesterday);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(yesterday);
+    await expect(page.getByText("ดูย้อนหลังอย่างเดียว")).toBeVisible();
+    await showStatus(page, "Pending");
+    await expect(cardOf(page, orderNo)).toBeVisible();
+    await expect(page.locator('[data-testid="order-card"] button')).toHaveCount(0);
+    await page.getByRole("button", { name: "กลับวันนี้" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("ออเดอร์วันนี้");
+  } finally {
+    await withDb((c) => c.query("DELETE FROM order_004_tb WHERE id = ?", [staleId]));
+  }
 });
 
 test("sold-out toggle: customers can no longer order it, existing orders untouched", async ({ page, request }) => {
