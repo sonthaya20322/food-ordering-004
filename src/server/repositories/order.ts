@@ -203,7 +203,14 @@ export type AdvanceResult =
  */
 export async function advanceOrder(orderId: number, expected: OrderStatus, actor: string): Promise<AdvanceResult> {
   const to = nextStatus(expected);
-  if (!to) return { ok: false, code: "FINISHED" };
+  if (!to) {
+    // "Completed" has no next step. Only call it FINISHED when the order really is Completed;
+    // otherwise the caller is trying to jump ahead, which is a status conflict.
+    const [rows] = await db().execute<RowDataPacket[]>("SELECT status FROM order_004_tb WHERE id = ?", [orderId]);
+    if (!rows.length) return { ok: false, code: "NOT_FOUND" };
+    const current = rows[0].status as OrderStatus;
+    return current === "Completed" ? { ok: false, code: "FINISHED" } : { ok: false, code: "CONFLICT", currentStatus: current };
+  }
   const col = STAMP[to]!;
   return withTransaction(async (conn) => {
     const [res] = await conn.execute<ResultSetHeader>(

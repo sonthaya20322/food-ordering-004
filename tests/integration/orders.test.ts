@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, db } from "@/server/db";
 import { setFoodAvailability } from "@/server/repositories/menu";
 import { advanceOrder, boardView, createOrder, listVendorOrders, trackByToken } from "@/server/repositories/order";
-import { isLockedOut, recordAttempt, verifyVendor } from "@/server/repositories/vendor";
+import { beginAttempt, markAttemptSucceeded, MAX_FAILURES, MAX_USER_FAILURES, verifyVendor } from "@/server/repositories/vendor";
 import { shopDate } from "@/domain/queue";
 import type { RowDataPacket } from "mysql2/promise";
 
@@ -105,6 +105,9 @@ describe("status workflow in the database", () => {
 
   it("walks Pending → Preparing → Ready → Completed and logs every step", async () => {
     const o = await newOrder();
+    // claiming the order is already Completed is a skip attempt, not "finished"
+    expect(await advanceOrder(o.id, "Completed", "vendor")).toEqual({ ok: false, code: "CONFLICT", currentStatus: "Pending" });
+    expect(await advanceOrder(987654321, "Completed", "vendor")).toEqual({ ok: false, code: "NOT_FOUND" });
     expect(await advanceOrder(o.id, "Pending", "vendor")).toEqual({ ok: true, status: "Preparing" });
     expect(await advanceOrder(o.id, "Preparing", "vendor")).toEqual({ ok: true, status: "Ready" });
     expect(await advanceOrder(o.id, "Ready", "vendor")).toEqual({ ok: true, status: "Completed" });
@@ -185,18 +188,41 @@ describe("vendor login protection", () => {
     expect(await verifyVendor("nobody", "whatever")).toBeNull();
   });
 
-  it("locks after 5 failures for the same user or the same IP", async () => {
-    for (let i = 0; i < 4; i++) await recordAttempt("vendor", "1.1.1.1", false);
-    expect(await isLockedOut("vendor", "1.1.1.1")).toBe(false);
-    await recordAttempt("vendor", "2.2.2.2", false);
-    expect(await isLockedOut("vendor", "9.9.9.9")).toBe(true); // by username
-    for (let i = 0; i < 5; i++) await recordAttempt(`u${i}`, "3.3.3.3", false);
-    expect(await isLockedOut("someone-else", "3.3.3.3")).toBe(true); // by IP
+  // A failed attempt = reserved and never marked successful.
+  const fail = (u: string, ip: string) => beginAttempt(u, ip);
+  const lockedNow = async (u: string, ip: string) => (await beginAttempt(u, ip)).locked;
+
+  it("locks the same username from the same IP after 5 failures, and one IP trying many usernames", async () => {
+    for (let i = 0; i < MAX_FAILURES - 1; i++) expect((await fail("vendor", "1.1.1.1")).locked).toBe(false);
+    expect((await fail("vendor", "1.1.1.1")).locked).toBe(false); // 5th attempt still tests the password
+    expect(await lockedNow("vendor", "1.1.1.1")).toBe(true);
+    expect(await lockedNow("vendor", "2.2.2.2")).toBe(false); // another device is not locked by someone else's typos
+    for (let i = 0; i < MAX_FAILURES; i++) await fail(`u${i}`, "3.3.3.3");
+    expect(await lockedNow("someone-else", "3.3.3.3")).toBe(true); // by IP
+  });
+
+  it("a parallel burst cannot slip past the lock: at most 5 of 20 reach the password check", async () => {
+    const results = await Promise.all(Array.from({ length: 20 }, () => beginAttempt("vendor", "5.5.5.5")));
+    // Every reservation counts all the others, so a burst may even be refused entirely; never more than 5 get through.
+    expect(results.filter((r) => !r.locked).length).toBeLessThanOrEqual(MAX_FAILURES);
+    const [[r]] = await db().query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM login_attempt_004_tb WHERE ip = '5.5.5.5'");
+    expect(Number(r.n)).toBeLessThanOrEqual(MAX_FAILURES);
+    // and the usual sequential limit still applies afterwards
+    for (let i = Number(r.n); i < MAX_FAILURES; i++) expect((await fail("vendor", "5.5.5.5")).locked).toBe(false);
+    expect(await lockedNow("vendor", "5.5.5.5")).toBe(true);
+  });
+
+  it("distributed guessing locks the username for new devices, but a device that logged in before still can", async () => {
+    const ok = await beginAttempt("vendor", "6.6.6.6");
+    await markAttemptSucceeded(ok.id); // the shop's own tablet logged in earlier
+    for (let i = 0; i < MAX_USER_FAILURES; i++) await fail("vendor", `7.7.${Math.floor(i / 4)}.${i % 4}`);
+    expect(await lockedNow("vendor", "8.8.8.8")).toBe(true); // attacker's next fresh IP
+    expect(await lockedNow("vendor", "6.6.6.6")).toBe(false); // the shop is not locked out of its own dashboard
   });
 
   it("failures older than 15 minutes do not count", async () => {
-    for (let i = 0; i < 5; i++) await recordAttempt("vendor", "4.4.4.4", false);
+    for (let i = 0; i < MAX_FAILURES; i++) await fail("vendor", "4.4.4.4");
     await db().query("UPDATE login_attempt_004_tb SET attempted_at = attempted_at - INTERVAL 16 MINUTE");
-    expect(await isLockedOut("vendor", "4.4.4.4")).toBe(false);
+    expect(await lockedNow("vendor", "4.4.4.4")).toBe(false);
   });
 });

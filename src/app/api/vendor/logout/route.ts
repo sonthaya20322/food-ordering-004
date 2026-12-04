@@ -1,9 +1,13 @@
-import { crossSite, json } from "@/server/http";
-import { clearSessionCookie } from "@/server/session";
+import { crossSite, json, serverError } from "@/server/http";
+import { endSession } from "@/server/session";
 
 export async function POST(req: Request) {
   const blocked = crossSite(req);
   if (blocked) return blocked;
-  await clearSessionCookie();
-  return json({ ok: true });
+  try {
+    await endSession();
+    return json({ ok: true });
+  } catch (e) {
+    return serverError(e);
+  }
 }

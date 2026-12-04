@@ -157,6 +157,19 @@ describe("vendor auth", () => {
     }
   });
 
+  it("a live session id inside an unsigned or re-signed token is still rejected (signature is checked, not just the DB row)", async () => {
+    const real = (await login()).split("=")[1];
+    const claims = JSON.parse(Buffer.from(real.split(".")[1], "base64url").toString());
+    const tampered = { ...claims, username: "attacker" };
+    const none = `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify(tampered)).toString("base64url")}.`;
+    const resigned = await new SignJWT(tampered).setProtectedHeader({ alg: "HS256" }).sign(new TextEncoder().encode("y".repeat(40)));
+    const swapped = `${real.split(".")[0]}.${Buffer.from(JSON.stringify(tampered)).toString("base64url")}.${real.split(".")[2]}`;
+    expect((await api("/api/vendor/me", { cookie: `fo004_vendor=${real}` })).status).toBe(200);
+    for (const tok of [none, resigned, swapped]) {
+      expect((await api("/api/vendor/me", { cookie: `fo004_vendor=${tok}` })).status).toBe(401);
+    }
+  });
+
   it("login: wrong password 401, right password sets an HttpOnly SameSite cookie", async () => {
     expect((await post("/api/vendor/login", { username: USER, password: "nope" })).status).toBe(401);
     const r = await post("/api/vendor/login", { username: USER, password: PASS });
@@ -181,6 +194,16 @@ describe("vendor auth", () => {
     const cookie = await login();
     const r = await post("/api/vendor/logout", {}, { cookie });
     expect(r.headers.get("set-cookie")).toMatch(/fo004_vendor=;|Max-Age=0|Expires=Thu, 01 Jan 1970/i);
+  });
+
+  it("logout revokes the session on the server: a saved copy of the cookie stops working", async () => {
+    const cookie = await login();
+    const other = await login(); // a second device stays logged in
+    expect((await api("/api/vendor/orders", { cookie })).status).toBe(200);
+    await post("/api/vendor/logout", {}, { cookie });
+    expect((await api("/api/vendor/orders", { cookie })).status).toBe(401);
+    expect((await api("/api/vendor/me", { cookie })).status).toBe(401);
+    expect((await api("/api/vendor/orders", { cookie: other })).status).toBe(200);
   });
 });
 
@@ -215,6 +238,8 @@ describe("vendor orders + workflow over HTTP", () => {
       post(`/api/vendor/orders/${target}/advance`, { expectedStatus }, { cookie, ...extra });
 
     expect((await adv("Preparing")).status).toBe(409); // claims a later state: skip attempt
+    const jump = await adv("Completed"); // claims it is already done: a skip, not "finished"
+    expect([jump.status, jump.body.error.code, jump.body.error.currentStatus]).toEqual([409, "STATUS_CHANGED", "Pending"]);
     expect((await adv("Pending", { origin: EVIL_ORIGIN })).status).toBe(403);
     expect((await adv("Cancelled")).status).toBe(400);
     expect((await adv("Pending", {}, "abc")).status).toBe(404);

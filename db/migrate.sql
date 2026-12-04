@@ -106,3 +106,14 @@ CREATE TABLE IF NOT EXISTS login_attempt_004_tb (
   KEY ix_login_attempt_004_user (username, attempted_at),
   KEY ix_login_attempt_004_ip (ip, attempted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Server-side record of each vendor login, so logout really ends that session (the JWT alone cannot be revoked).
+CREATE TABLE IF NOT EXISTS vendor_session_004_tb (
+  id          CHAR(43)        NOT NULL,
+  vendor_id   BIGINT UNSIGNED NOT NULL,
+  created_at  DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  expires_at  DATETIME(3)     NOT NULL,
+  revoked_at  DATETIME(3)     NULL,
+  PRIMARY KEY (id),
+  KEY ix_vendor_session_004_exp (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

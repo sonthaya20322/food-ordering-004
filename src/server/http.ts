@@ -49,7 +49,12 @@ export async function readJson<T extends z.ZodType>(req: Request, schema: T, max
 }
 
 export async function requireVendor(): Promise<{ ok: true; session: VendorSession } | { ok: false; res: Response }> {
-  const session = await getVendorSession();
+  let session: VendorSession | null;
+  try {
+    session = await getVendorSession();
+  } catch (e) {
+    return { ok: false, res: serverError(e) };
+  }
   if (!session) return { ok: false, res: fail(401, "UNAUTHENTICATED", "กรุณาเข้าสู่ระบบร้านค้า") };
   return { ok: true, session };
 }
