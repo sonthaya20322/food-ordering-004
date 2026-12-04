@@ -1,0 +1,29 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js / build
+/.next/
+/out/
+/build
+*.tsbuildinfo
+next-env.d.ts
+
+# env / secrets: never commit (including .env.example)
+.env*
+.dev.vars*
+*.pem
+
+# tests
+/coverage
+/test-results/
+/playwright-report/
+/blob-report/
+
+# misc
+.DS_Store
+Thumbs.db
+npm-debug.log*
+.vercel
+.impeccable/
