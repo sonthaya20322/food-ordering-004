@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { fieldErrors } from "@/domain/schemas";
 import { getVendorSession, type VendorSession } from "./session";
@@ -65,6 +66,7 @@ export function clientIp(req: Request): string {
 
 /** Last-resort handler: log server-side, never leak SQL/stack to the client. */
 export function serverError(e: unknown): Response {
+  unstable_rethrow(e); // Next.js control-flow signals (e.g. prerender bail-out from cookies()) are not app errors
   console.error("[api]", e);
   return fail(500, "SERVER_ERROR", "ระบบขัดข้องชั่วคราว กรุณาลองใหม่");
 }
