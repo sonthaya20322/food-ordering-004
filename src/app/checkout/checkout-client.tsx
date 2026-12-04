@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, CircleAlert, LoaderCircle } from "lucide-react";
 import { CartBill, cartTotals } from "@/components/cart-bill";
 import { customerNameSchema, NAME_MAX } from "@/domain/schemas";
@@ -35,6 +35,11 @@ export function CheckoutClient() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Items that are no longer on the menu can never be ordered: drop them instead of blocking checkout.
+  useEffect(() => {
+    if (data) cart.keepOnly(new Set(data.foods.map((f) => f.id)));
+  }, [data]);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -63,6 +68,13 @@ export function CheckoutClient() {
       // The menu changed under the customer: start a fresh attempt after they fix the cart.
       sessionStorage.removeItem(KEY_STORE);
       await reload();
+    }
+    if (r.error.code === "UNKNOWN_FOOD") {
+      sessionStorage.removeItem(KEY_STORE);
+      for (const id of r.error.foodIds ?? []) cart.remove(id);
+      await reload();
+      setFormError("เอารายการที่ไม่มีในเมนูแล้วออกจากตะกร้าให้แล้ว ตรวจรายการแล้วกดยืนยันอีกครั้ง");
+      return;
     }
     if (r.error.fields?.customerName) setNameError(r.error.fields.customerName);
     setFormError(r.error.message);

@@ -14,12 +14,13 @@ function read(): CartLine[] {
   if (snapshot) return snapshot;
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    snapshot = Array.isArray(raw)
-      ? raw
-          .filter((l) => Number.isInteger(l?.foodId) && Number.isInteger(l?.qty) && l.qty >= 1)
-          .map((l) => ({ foodId: l.foodId, qty: Math.min(l.qty, MAX_QTY) }))
-          .slice(0, MAX_LINES)
-      : [];
+    // Anything edited by hand is cleaned here: bad lines dropped, duplicates merged, quantities capped.
+    const merged = new Map<number, number>();
+    for (const l of Array.isArray(raw) ? raw : []) {
+      if (!Number.isInteger(l?.foodId) || l.foodId <= 0 || !Number.isInteger(l?.qty) || l.qty < 1) continue;
+      merged.set(l.foodId, Math.min((merged.get(l.foodId) ?? 0) + l.qty, MAX_QTY));
+    }
+    snapshot = [...merged].slice(0, MAX_LINES).map(([foodId, qty]) => ({ foodId, qty }));
   } catch {
     snapshot = [];
   }

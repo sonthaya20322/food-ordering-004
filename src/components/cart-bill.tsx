@@ -25,7 +25,7 @@ export function QtyStepper({ foodId, qty, name }: { foodId: number; qty: number;
       <button
         type="button"
         onClick={() => cart.setQty(foodId, qty - 1)}
-        className="grid h-9 w-9 place-items-center text-roast hover:bg-kraft-soft/60 active:bg-kraft-soft"
+        className="grid h-10 w-10 place-items-center text-roast hover:bg-kraft-soft/60 active:bg-kraft-soft"
         aria-label={qty === 1 ? `เอา ${name} ออก` : `ลดจำนวน ${name}`}
       >
         {qty === 1 ? <Trash2 aria-hidden size={16} /> : <Minus aria-hidden size={16} />}
@@ -35,7 +35,7 @@ export function QtyStepper({ foodId, qty, name }: { foodId: number; qty: number;
         type="button"
         onClick={() => cart.setQty(foodId, qty + 1)}
         disabled={qty >= MAX_QTY}
-        className="grid h-9 w-9 place-items-center text-roast hover:bg-kraft-soft/60 active:bg-kraft-soft disabled:cursor-not-allowed disabled:opacity-40"
+        className="grid h-10 w-10 place-items-center text-roast hover:bg-kraft-soft/60 active:bg-kraft-soft disabled:cursor-not-allowed disabled:opacity-40"
         aria-label={`เพิ่มจำนวน ${name}`}
       >
         <Plus aria-hidden size={16} />

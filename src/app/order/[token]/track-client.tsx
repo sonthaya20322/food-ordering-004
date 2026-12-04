@@ -107,7 +107,7 @@ export function TrackClient() {
       <section className="ticket mt-5 px-6 pb-8 pt-9 text-center" aria-labelledby="queue-label">
         <p id="queue-label" className="text-ink-soft">เลขคิวของคุณ</p>
         <p className="num font-display text-[5.5rem] font-bold leading-none text-ink" data-testid="order-no">{data.orderNo}</p>
-        <p className="mt-1 text-lg">คุณ{data.customerName}</p>
+        <p className="mt-1 text-lg">{/^คุณ/.test(data.customerName) ? data.customerName : `คุณ${data.customerName}`}</p>
         <div className="mt-4" aria-live="polite">
           <StatusStamp status={data.status} animate className="text-xl" />
           <p className="mt-3 text-ink-soft">{STATUS_HINT[data.status]}</p>

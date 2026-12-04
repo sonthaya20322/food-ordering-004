@@ -53,7 +53,7 @@ export function MenuClient() {
               type="button"
               onClick={() => setCat(c.id)}
               aria-pressed={cat === c.id}
-              className={`shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
+              className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition-colors ${
                 cat === c.id ? "border-roast bg-roast text-white" : "border-roast/30 bg-bill text-roast hover:border-roast"
               }`}
             >

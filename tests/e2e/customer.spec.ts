@@ -104,3 +104,25 @@ test("an unknown tracking link shows a clear not-found page", async ({ page }) =
   await page.goto(`/order/${"x".repeat(43)}`);
   await expect(page.getByRole("heading", { name: "ไม่พบออเดอร์นี้" })).toBeVisible();
 });
+
+test("a hand-edited cart (unknown item, duplicates, bad quantities) is cleaned and can still be ordered", async ({ page }) => {
+  const name = uniqueName("แก้ตะกร้า");
+  await page.goto("/");
+  const ids = await page.evaluate(async () => (await (await fetch("/api/menu")).json()).foods.map((f: { id: number; slug: string }) => [f.slug, f.id]));
+  const id = Object.fromEntries(ids) as Record<string, number>;
+  await page.evaluate((cartJson) => localStorage.setItem("fo004_cart", cartJson), JSON.stringify([
+    { foodId: id["fried-rice"], qty: 1 }, { foodId: id["fried-rice"], qty: 2 }, // duplicates merge to 3
+    { foodId: 999999, qty: 1 }, // no longer on the menu
+    { foodId: id["water"], qty: 999 }, // capped at 20
+    { foodId: id["thai-tea"], qty: -2 }, { foodId: "1", qty: 1 }, // invalid lines dropped
+  ]));
+  await page.goto("/checkout");
+  await expect(page.getByTestId("cart-line")).toHaveCount(2);
+  // hand-calculated: 3 x 55 + 20 x 10 = 365 baht
+  await expect(page.getByTestId("cart-total")).toHaveText("365 บาท");
+  await page.getByLabel("ชื่อสำหรับเรียกรับอาหาร").fill(name);
+  await page.getByRole("button", { name: "ยืนยันสั่งอาหาร" }).click();
+  await page.waitForURL(/\/order\//);
+  await expect(page.getByTestId("order-no")).toBeVisible();
+  expect(await countOrdersNamed(name)).toBe(1);
+});
