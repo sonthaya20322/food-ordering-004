@@ -14,7 +14,8 @@
     "db:migrate": "node --env-file-if-exists=.env.local db/migrate.mjs",
     "db:seed": "node --env-file-if-exists=.env.local db/seed.mjs",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build",
-    "check:code": "npm run lint && npm run typecheck && npm run build"
+    "check:code": "npm run lint && npm run typecheck && npm run build",
+    "test:http": "node tests/http/run.mjs --build"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
