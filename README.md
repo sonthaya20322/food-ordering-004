@@ -1,36 +1,87 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ครัวตามสั่ง — Food Ordering (004)
 
-## Getting Started
+ระบบสั่งอาหารสำหรับร้านอาหารตามสั่ง: ลูกค้าสั่งจากมือถือแล้วรับเลขคิว ร้านเห็นออเดอร์บนบอร์ดและเปลี่ยนสถานะทีละขั้น ลูกค้าเห็นสถานะของตัวเองทันที
 
-First, run the development server:
+Live: https://food-ordering-004.vercel.app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## ทำอะไรได้
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+**ลูกค้า** (`/`, `/checkout`, `/order/[token]`)
+- ดูเมนูพร้อมรูปและราคา กรองตามหมวด
+- ตะกร้า: เพิ่ม ลด ลบ ดูยอดรวม
+- ใส่ชื่อ ยืนยัน รับเลขคิว (เลขคิวเริ่มใหม่ทุกวัน ไม่ซ้ำ ไม่ข้าม)
+- ติดตามสถานะออเดอร์ของตัวเอง เห็นจำนวนคิวก่อนหน้าและเวลารอโดยประมาณ (คิดจากเวลาทำจริงของร้าน)
+- เมื่ออาหารพร้อม: แบนเนอร์ สั่น และเสียงเตือน (ถ้าเปิดไว้)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**ร้าน** (`/vendor`, ต้องเข้าสู่ระบบ)
+- เห็นออเดอร์ทั้งหมดของวัน: เลขคิว ชื่อ รายการ จำนวน ยอดรวม จำนวนออเดอร์ต่อสถานะ
+- เปลี่ยนสถานะตามลำดับ Pending → Preparing → Ready → Completed ด้วยปุ่มเดียวต่อออเดอร์ (ข้ามหรือย้อนไม่ได้ ทั้งในหน้าจอและที่ API)
+- รวมจำนวนจานที่ต้องทำตอนนี้ · ป้ายเตือนออเดอร์ที่รอนาน · ออเดอร์ค้างจากวันก่อน
+- ดูออเดอร์ย้อนหลังได้ 30 วัน (อ่านอย่างเดียว)
+- ปิดเมนูที่ของหมด (`/vendor/menu`) · พิมพ์โปสเตอร์ QR ลิงก์เมนู (`/vendor/qr`)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**จอเรียกคิว** (`/board`) สำหรับเปิดบนจอหน้าร้าน แสดงเฉพาะเลขคิวที่กำลังทำและพร้อมรับ ไม่แสดงชื่อลูกค้า
 
-## Learn More
+## ความปลอดภัย
 
-To learn more about Next.js, take a look at the following resources:
+- ราคาและยอดรวมคิดที่ server จากฐานข้อมูลเท่านั้น ค่าที่ client ส่งมาเกินจากที่กำหนดถูกตัดทิ้ง
+- ตรวจข้อมูลทุกช่องด้วย zod (ชื่อ จำนวน รายการซ้ำ วันที่ สถานะ ขนาด body)
+- กดยืนยันซ้ำหรือเน็ตหลุดแล้วส่งใหม่ ได้ออเดอร์เดิม (idempotency key)
+- เปลี่ยนสถานะแบบ atomic (`UPDATE … WHERE status = expected`) สองแท็บกดพร้อมกันสำเร็จได้ครั้งเดียว
+- ลิงก์ติดตามออเดอร์ใช้ token สุ่ม 256 bit เดาไม่ได้
+- session ร้านเป็น JWT ใน cookie HttpOnly · SameSite=Lax · Secure · ตรวจ Origin ทุกคำขอที่เขียนข้อมูล
+- ใส่รหัสผิด 5 ครั้งใน 15 นาที (ต่อชื่อผู้ใช้หรือ IP) ถูกล็อก
+- security headers: CSP · `frame-ancestors 'none'` · HSTS · nosniff
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## สแต็ก
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · MySQL/MariaDB (`mysql2`) · zod · jose · bcryptjs · Vitest · Playwright · Vercel
 
-## Deploy on Vercel
+ทุกตารางลงท้ายด้วย `_004_tb` — ดู [`db/migrate.sql`](db/migrate.sql)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## รันบนเครื่อง
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+ต้องมี Node.js 22.9+ และ MySQL 8.0.16+ หรือ MariaDB 10.4+
+
+1. `npm install`
+2. สร้างไฟล์ `.env.local` (ไม่ขึ้น git) ใส่ค่าเหล่านี้:
+
+   | ตัวแปร | ความหมาย |
+   |---|---|
+   | `DB_HOST` `DB_PORT` `DB_USER` `DB_PASSWORD` `DB_NAME` | การเชื่อมต่อฐานข้อมูล |
+   | `SESSION_SECRET` | สุ่มอย่างน้อย 32 ตัวอักษร (เช่น `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`) |
+   | `VENDOR_USERNAME` `VENDOR_PASSWORD` | บัญชีร้านที่ `db:seed` สร้าง (รหัสอย่างน้อย 10 ตัว) |
+   | `DB_POOL_LIMIT` | (ไม่บังคับ) จำนวน connection ต่อ instance ค่าเริ่มต้น 3 |
+
+3. `npm run db:migrate` แล้ว `npm run db:seed` (รันซ้ำได้ ไม่สร้างข้อมูลซ้ำ)
+4. `npm run dev` แล้วเปิด http://localhost:3000
+
+## เทส
+
+| คำสั่ง | ทดสอบอะไร |
+|---|---|
+| `npm run check:code` | lint + typecheck + build |
+| `npm test` | กติกาธุรกิจ (สถานะ ราคา วันที่ การตรวจข้อมูล) |
+| `npm run test:int` | repository กับฐานข้อมูลจริง รวมสั่งพร้อมกัน 20 ออเดอร์ |
+| `npm run test:http` | API ทุกเส้นบน production build รวมกรณีโจมตี |
+| `npm run e2e` | ใช้งานจริงบน browser ทั้ง desktop และมือถือ |
+
+เทส integration / http / e2e ต้องใช้ฐานข้อมูลที่ชื่อลงท้าย `_test` ในไฟล์ `.env.test.local` (เทสจะไม่ยอมรันกับฐานข้อมูลอื่น)
+
+## เครดิตภาพ
+
+ภาพอาหารจาก [Unsplash](https://unsplash.com) ภายใต้ [Unsplash License](https://unsplash.com/license):
+[กะเพรา](https://unsplash.com/photos/minced-pork-basil-over-rice-with-fried-egg-and-drinks-FXD2AES0y5A) ·
+[ข้าวผัด](https://unsplash.com/photos/fried-rice-with-peas-and-carrots-rQX9eVpSFz8) ·
+[ไข่เจียว](https://unsplash.com/photos/breakfast-omelet-with-ham-and-parsley-INgr5w7txig) ·
+[ข้าวมันไก่](https://unsplash.com/photos/hainanese-chicken-rice-lunch-meal-vg3mQlbHyks) ·
+[ข้าวหมูย่าง](https://unsplash.com/photos/food-photography-of-grilled-meat-with-rice-AvJX9o6w35U) ·
+[ผัดไทย](https://unsplash.com/photos/stir-fried-noodles-with-shrimp-and-lime-8elpsqHaX94) ·
+[ต้มยำกุ้ง](https://unsplash.com/photos/spicy-shrimp-soup-with-herbs-and-vegetables-_lgT5W2QBG4) ·
+[แกงจืด](https://unsplash.com/photos/vegetable-soup-with-beans-and-lemon-grass-dOdtMzvjoc4) ·
+[ชาเย็น](https://unsplash.com/photos/iced-milk-tea-and-coffee-HtHuoKZKVVE) ·
+[น้ำมะนาว](https://unsplash.com/photos/a-glass-of-lemonade-with-limes-and-limes-U4mCZiti-aM) ·
+[ข้าวเหนียวมะม่วง](https://unsplash.com/photos/a-black-plate-topped-with-rice-and-mango-slices-_Tqj6ZF5ZHM) ·
+[น้ำเปล่า](https://unsplash.com/photos/white-and-blue-labeled-disposable-bottled-water-g016_NJoOUk)
+
+ไอคอนจาก [Lucide](https://lucide.dev) (ISC) · ฟอนต์ Bai Jamjuree และ IBM Plex Sans Thai (SIL Open Font License)
