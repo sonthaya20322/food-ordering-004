@@ -1,0 +1,40 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, Monitor, QrCode, ReceiptText, Soup } from "lucide-react";
+import { apiFetch } from "@/lib/api-client";
+
+const LINKS = [
+  { href: "/vendor", label: "ออเดอร์", icon: ReceiptText },
+  { href: "/vendor/menu", label: "เมนูหมด", icon: Soup },
+  { href: "/vendor/qr", label: "โปสเตอร์ QR", icon: QrCode },
+];
+
+export function VendorNav() {
+  const path = usePathname();
+  const router = useRouter();
+  return (
+    <>
+      {LINKS.map(({ href, label, icon: Icon }) => (
+        <Link key={href} href={href} aria-current={path === href ? "page" : undefined}
+          className={`flex items-center gap-1.5 rounded-[6px] px-2.5 py-2 no-underline ${path === href ? "bg-roast text-white" : "text-roast hover:bg-kraft-soft/60"}`}>
+          <Icon aria-hidden size={16} /> <span className="hidden sm:inline">{label}</span>
+          <span className="sr-only sm:hidden">{label}</span>
+        </Link>
+      ))}
+      <a href="/board" target="_blank" rel="noopener" className="flex items-center gap-1.5 rounded-[6px] px-2.5 py-2 text-roast no-underline hover:bg-kraft-soft/60">
+        <Monitor aria-hidden size={16} /> <span className="hidden md:inline">จอเรียกคิว</span>
+        <span className="sr-only md:hidden">จอเรียกคิว</span>
+      </a>
+      <button type="button"
+        onClick={async () => {
+          await apiFetch("/api/vendor/logout", { method: "POST", body: "{}" });
+          router.replace("/vendor/login");
+        }}
+        className="flex items-center gap-1.5 rounded-[6px] px-2.5 py-2 text-ink-soft hover:bg-kraft-soft/60">
+        <LogOut aria-hidden size={16} /> <span className="hidden md:inline">ออกจากระบบ</span>
+        <span className="sr-only md:hidden">ออกจากระบบ</span>
+      </button>
+    </>
+  );
+}

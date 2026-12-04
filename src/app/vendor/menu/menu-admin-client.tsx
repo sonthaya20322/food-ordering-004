@@ -1,0 +1,52 @@
+"use client";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { formatBaht } from "@/domain/money";
+import { apiFetch, usePolling } from "@/lib/api-client";
+import type { MenuData } from "@/lib/menu-types";
+
+export function MenuAdminClient() {
+  const router = useRouter();
+  const { data, reload } = usePolling<MenuData>("/api/menu", 15_000);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+
+  async function toggle(id: number, isAvailable: boolean) {
+    setBusy(id);
+    const r = await apiFetch(`/api/vendor/foods/${id}`, { method: "PATCH", body: JSON.stringify({ isAvailable }) });
+    setBusy(null);
+    if (!r.ok) {
+      if (r.status === 401) return router.replace("/vendor/login");
+      setMsg(r.error.message);
+    }
+    await reload();
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-3xl px-4 pb-16">
+      <h1 className="mt-5 text-2xl font-bold sm:text-3xl">เมนูหมด</h1>
+      <p className="mt-1 text-ink-soft">ปิดเมนูที่วัตถุดิบหมด ลูกค้าจะสั่งเมนูนั้นไม่ได้ทันที ออเดอร์ที่สั่งไปแล้วไม่เปลี่ยน</p>
+      {msg && <p role="alert" className="mt-3 rounded-[6px] bg-chili/10 p-3 text-chili-deep">{msg}</p>}
+      <ul className="mt-5 divide-y divide-dashed divide-kraft rounded-[6px] bg-bill px-4 shadow-[var(--shadow-slip)]">
+        {(data?.foods ?? []).map((f) => (
+          <li key={f.id} className="flex items-center gap-3 py-3" data-testid="menu-row">
+            <div className="relative h-12 w-16 shrink-0 overflow-hidden rounded bg-kraft-soft">
+              <Image src={f.imagePath} alt="" fill sizes="64px" className={`object-cover ${f.isAvailable ? "" : "grayscale"}`} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{f.name}</p>
+              <p className="num text-sm text-ink-soft">{formatBaht(f.priceSatang)}</p>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2">
+              <span className={`text-sm font-semibold ${f.isAvailable ? "text-st-ready" : "text-chili-deep"}`}>{f.isAvailable ? "มีขาย" : "หมด"}</span>
+              <input type="checkbox" role="switch" className="peer sr-only" checked={f.isAvailable} disabled={busy === f.id}
+                aria-label={`${f.name} มีขาย`} onChange={(e) => toggle(f.id, e.target.checked)} />
+              <span aria-hidden className="relative h-7 w-12 rounded-full bg-st-completed transition-colors peer-checked:bg-st-ready peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-enamel after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5" />
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
