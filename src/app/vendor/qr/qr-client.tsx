@@ -1,15 +1,23 @@
 "use client";
-import { Printer } from "lucide-react";
+import { CircleAlert, Printer } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 
+/** Addresses a customer's phone cannot reach (this computer or the shop's private network). */
+function isLocalOnly(host: string): boolean {
+  return (
+    host === "localhost" || host.endsWith(".local") || host === "[::1]" ||
+    /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  );
+}
+
 export function QrClient() {
-  const [qr, setQr] = useState<{ url: string; src: string } | null>(null);
+  const [qr, setQr] = useState<{ url: string; src: string; localOnly: boolean } | null>(null);
 
   useEffect(() => {
     const url = `${window.location.origin}/`;
     QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#2B1D14", light: "#FFFCF6" } })
-      .then((svg) => setQr({ url, src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` }))
+      .then((svg) => setQr({ url, src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, localOnly: isLocalOnly(window.location.hostname) }))
       .catch(() => setQr(null));
   }, []);
 
@@ -25,6 +33,13 @@ export function QrClient() {
           <Printer aria-hidden size={18} /> พิมพ์โปสเตอร์
         </button>
       </div>
+
+      {qr?.localOnly && (
+        <p role="alert" className="mt-4 flex items-start gap-2 rounded-[6px] bg-chili/10 p-3 text-chili-deep print:hidden">
+          <CircleAlert aria-hidden size={18} className="mt-0.5 shrink-0" />
+          QR นี้ชี้ไปที่ {qr.url} ซึ่งมือถือลูกค้าเปิดไม่ได้ ให้เปิดหน้านี้จากที่อยู่เว็บจริงของร้านก่อนพิมพ์
+        </p>
+      )}
 
       <section className="mx-auto mt-6 max-w-md rounded-[6px] border-2 border-enamel bg-bill px-8 py-10 text-center print:mt-0 print:max-w-none print:border-4 print:py-16"
         aria-label="ตัวอย่างโปสเตอร์">

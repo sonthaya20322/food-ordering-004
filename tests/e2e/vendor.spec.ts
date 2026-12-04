@@ -288,9 +288,17 @@ test("QR poster links to the menu and logout ends the session", async ({ page })
   await page.goto("/vendor/qr");
   await expect(page.getByTestId("qr-image")).toBeVisible();
   await expect(page.getByTestId("qr-image")).toHaveAttribute("alt", /http:\/\/127\.0\.0\.1:3300\//);
+  // printed from this computer, the QR would point at an address customers' phones cannot open
+  await expect(page.getByRole("alert").filter({ hasText: "มือถือลูกค้าเปิดไม่ได้" })).toBeVisible();
+  // log out from another vendor page, so "back" returns to the QR page (which has no data call of its own)
+  await page.getByRole("link", { name: "เมนูหมด" }).click();
+  await expect(page).toHaveURL(/\/vendor\/menu$/);
   await page.getByRole("button", { name: "ออกจากระบบ" }).click();
   await expect(page).toHaveURL(/\/vendor\/login$/);
   expect((await page.request.get("/api/vendor/orders")).status()).toBe(401);
+  // the back button must not bring vendor screens back
+  await page.goBack();
+  await expect(page).toHaveURL(/\/vendor\/login$/);
 });
 
 test("login locks after 5 wrong passwords, even for the right password", async ({ page }) => {

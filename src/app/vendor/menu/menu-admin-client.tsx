@@ -14,6 +14,7 @@ export function MenuAdminClient() {
 
   async function toggle(id: number, isAvailable: boolean) {
     setBusy(id);
+    setMsg(null);
     const r = await apiFetch(`/api/vendor/foods/${id}`, { method: "PATCH", body: JSON.stringify({ isAvailable }) });
     setBusy(null);
     if (!r.ok) {

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { LogOut, Monitor, QrCode, ReceiptText, Soup } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 
@@ -13,6 +14,21 @@ const LINKS = [
 export function VendorNav() {
   const path = usePathname();
   const router = useRouter();
+
+  // A page restored by the back button after logout must not show vendor screens: re-check the session.
+  useEffect(() => {
+    const check = async () => {
+      const r = await apiFetch("/api/vendor/me");
+      if (r.status === 401) router.replace("/vendor/login");
+    };
+    check();
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) check();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, [router]);
+
   return (
     <>
       {LINKS.map(({ href, label, icon: Icon }) => (

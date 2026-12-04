@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BellRing, CalendarDays, CircleAlert, Flame, LoaderCircle, Timer } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { BellRing, CalendarDays, ChevronDown, CircleAlert, Flame, LoaderCircle, Timer } from "lucide-react";
 import { STATUS_COLOR, STATUS_LABEL, StatusIcon } from "@/components/status";
 import { formatBaht } from "@/domain/money";
 import { nextStatus, ORDER_STATUSES, type OrderStatus } from "@/domain/order-status";
@@ -62,6 +62,20 @@ function chime() {
   }
 }
 
+const SOUND_KEY = "fo004_vendor_sound";
+
+function useIsDesktop() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia("(min-width: 1024px)");
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => window.matchMedia("(min-width: 1024px)").matches,
+    () => true,
+  );
+}
+
 export function BoardClient() {
   const router = useRouter();
   const [date, setDate] = useState<string | null>(null);
@@ -69,8 +83,11 @@ export function BoardClient() {
   const { data, error, status: http, reload } = usePolling<Board>(path, 4_000);
   const [tab, setTab] = useState<OrderStatus>("Pending");
   const [notice, setNotice] = useState<{ kind: "ok" | "warn"; text: string } | null>(null);
-  const [busyId, setBusyId] = useState<number | null>(null);
-  const [sound, setSound] = useState(false);
+  const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
+  // The board only renders after the first fetch, so reading the saved choice here cannot mismatch hydration.
+  const [sound, setSound] = useState(() => typeof window !== "undefined" && localStorage.getItem(SOUND_KEY) === "1");
+  const isDesktop = useIsDesktop();
+  const [prepOpen, setPrepOpen] = useState<boolean | null>(null);
   const seen = useRef<Set<number> | null>(null);
   const now = useNow();
 
@@ -101,17 +118,33 @@ export function BoardClient() {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [data]);
 
+  // Keep each card's button locked until the board has its new state, so a quick second tap never fires
+  // against the old status (the server would refuse it, but the cook would see a warning). Other cards stay usable.
+  const inFlight = useRef(new Set<number>());
   async function advance(o: Order) {
-    setBusyId(o.id);
-    const r = await apiFetch<{ status: OrderStatus }>(`/api/vendor/orders/${o.id}/advance`, {
-      method: "POST",
-      body: JSON.stringify({ expectedStatus: o.status }),
-    });
-    setBusyId(null);
-    if (r.ok) setNotice({ kind: "ok", text: `คิว ${o.orderNo} → ${STATUS_LABEL[r.data.status]}` });
-    else if (r.status === 401) return router.replace("/vendor/login");
-    else setNotice({ kind: "warn", text: r.error.message });
-    await reload();
+    if (inFlight.current.has(o.id)) return;
+    inFlight.current.add(o.id);
+    setBusy(new Set(inFlight.current));
+    try {
+      const r = await apiFetch<{ status: OrderStatus }>(`/api/vendor/orders/${o.id}/advance`, {
+        method: "POST",
+        body: JSON.stringify({ expectedStatus: o.status }),
+      });
+      if (r.ok) setNotice({ kind: "ok", text: `คิว ${o.orderNo} → ${STATUS_LABEL[r.data.status]}` });
+      else if (r.status === 401) return router.replace("/vendor/login");
+      else setNotice({ kind: "warn", text: r.error.message });
+      await reload();
+    } finally {
+      inFlight.current.delete(o.id);
+      setBusy(new Set(inFlight.current));
+    }
+  }
+
+  function toggleSound() {
+    const next = !sound;
+    setSound(next);
+    localStorage.setItem(SOUND_KEY, next ? "1" : "0");
+    if (next) chime();
   }
 
   if (!data) {
@@ -161,13 +194,13 @@ export function BoardClient() {
           {action && nextStatus(o.status) && (
             <button
               type="button"
-              disabled={busyId === o.id}
+              disabled={busy.has(o.id)}
               onClick={() => advance(o)}
               className={`inline-flex h-11 items-center gap-1.5 rounded-[6px] px-4 font-semibold text-white disabled:opacity-60 ${
                 o.status === "Preparing" ? "bg-st-ready hover:brightness-95" : o.status === "Ready" ? "bg-enamel hover:brightness-110" : "bg-roast hover:bg-ink"
               }`}
             >
-              {busyId === o.id && <LoaderCircle aria-hidden size={16} className="animate-spin" />}
+              {busy.has(o.id) && <LoaderCircle aria-hidden size={16} className="animate-spin" />}
               {action}
             </button>
           )}
@@ -194,7 +227,7 @@ export function BoardClient() {
           {data.readOnly && (
             <button type="button" onClick={() => setDate(null)} className="h-10 rounded-[6px] border border-roast/40 bg-bill px-3 text-roast">กลับวันนี้</button>
           )}
-          <button type="button" aria-pressed={sound} onClick={() => { setSound((v) => !v); if (!sound) chime(); }}
+          <button type="button" aria-pressed={sound} onClick={toggleSound}
             className={`flex h-10 items-center gap-1.5 rounded-[6px] border px-3 ${sound ? "border-st-ready bg-st-ready text-white" : "border-roast/40 bg-bill text-roast"}`}>
             <BellRing aria-hidden size={16} /> {sound ? "เสียงเตือนเปิดอยู่" : "เปิดเสียงออเดอร์ใหม่"}
           </button>
@@ -221,20 +254,23 @@ export function BoardClient() {
       )}
 
       {prepList.length > 0 && !data.readOnly && (
-        <section className="mt-5 rounded-[6px] bg-bill p-4 shadow-[var(--shadow-slip)]" aria-labelledby="prep-h">
-          <h2 id="prep-h" className="flex items-center gap-2 font-bold">
-            <Flame aria-hidden size={18} className="text-chili" /> ต้องทำตอนนี้ (รอทำ + กำลังทำ)
-          </h2>
-          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+        <details className="mt-5 rounded-[6px] bg-bill shadow-[var(--shadow-slip)]" open={prepOpen ?? isDesktop}
+          onToggle={(e) => setPrepOpen(e.currentTarget.open)}>
+          <summary className="flex cursor-pointer list-none items-center gap-2 p-4 font-bold [&::-webkit-details-marker]:hidden">
+            <Flame aria-hidden size={18} className="text-chili" />
+            <span>ต้องทำตอนนี้ <span className="num font-normal text-ink-soft">· {prepList.length} เมนู {prepList.reduce((n, [, q]) => n + q, 0)} จาน</span></span>
+            <ChevronDown aria-hidden size={18} className="ml-auto text-roast transition-transform [details[open]_&]:rotate-180" />
+          </summary>
+          <ul className="flex flex-wrap gap-x-5 gap-y-1 px-4 pb-4" data-testid="prep-list">
             {prepList.map(([name, qty]) => (
               <li key={name}><span>{name}</span> <span className="num font-display text-lg font-bold">× {qty}</span></li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
 
       {/* One set of columns: on mobile the tabs show one status at a time, on desktop all four sit side by side. */}
-      <div className="mt-5 grid grid-cols-4 gap-1 lg:hidden" role="tablist" aria-label="สถานะออเดอร์">
+      <div className="sticky top-14 z-10 -mx-4 mt-5 grid grid-cols-4 gap-1 bg-paper/95 px-4 py-2 lg:hidden" role="tablist" aria-label="สถานะออเดอร์">
         {ORDER_STATUSES.map((s) => (
           <button key={s} type="button" role="tab" id={`tab-${s}`} aria-controls={`col-${s}`} aria-selected={tab === s} onClick={() => setTab(s)}
             className={`rounded-[6px] px-1 py-2 text-center text-sm ${tab === s ? "bg-roast text-white" : "bg-bill text-roast"}`}>
