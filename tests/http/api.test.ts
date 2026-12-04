@@ -22,6 +22,7 @@ async function api(path: string, init: RequestInit & { cookie?: string; origin?:
   if (init.origin !== null && init.method && init.method !== "GET") headers.set("origin", init.origin ?? SAME_ORIGIN);
   const res = await fetch(`${BASE}${path}`, { ...init, headers, redirect: "manual" });
   const text = await res.text();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- black-box JSON
   let body: any = null;
   try { body = JSON.parse(text); } catch { body = text; }
   return { status: res.status, body, text, headers: res.headers };

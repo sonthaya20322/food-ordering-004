@@ -1,0 +1,106 @@
+import { expect, test, type Page } from "@playwright/test";
+import { countOrdersNamed, setAvailable } from "./db";
+
+// Unique per project so desktop and mobile runs never collide in the shared test DB.
+const uniqueName = (p: string) => `${p}${test.info().project.name.replace(/[^a-z]/g, "").slice(-6)}${Date.now() % 100000}`;
+
+async function addToCart(page: Page, foodName: RegExp) {
+  await page.getByRole("button", { name: foodName }).click();
+}
+
+async function noHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test.afterEach(async () => {
+  await setAvailable("tom-yum", true);
+  await setAvailable("thai-tea", true);
+});
+
+test("A1-A2 menu shows photos and prices, and filters by category", async ({ page }) => {
+  await page.goto("/");
+  const cards = page.getByTestId("food-card");
+  await expect(cards).toHaveCount(12);
+  await expect(cards.first().getByRole("img")).toBeVisible();
+  await expect(cards.first()).toContainText("บาท");
+  await page.getByRole("button", { name: "เครื่องดื่ม/ของหวาน", exact: true }).click();
+  await expect(cards).toHaveCount(4);
+  await page.getByRole("button", { name: "ต้ม/แกง", exact: true }).click();
+  await expect(cards).toHaveCount(2);
+  await page.getByRole("button", { name: "ทั้งหมด", exact: true }).click();
+  await expect(cards).toHaveCount(12);
+  await noHorizontalOverflow(page);
+});
+
+test("A3-A9 cart add/increase/decrease/remove, total, name, confirm, queue number, tracking", async ({ page }) => {
+  const name = uniqueName("ลูกค้า");
+  await page.goto("/");
+  await addToCart(page, /ใส่ ข้าวกะเพรา/);
+  await addToCart(page, /ใส่ ชาเย็น/);
+  await page.getByRole("button", { name: "เพิ่มจำนวน ชาเย็น" }).first().click(); // 2 x thai tea
+  await addToCart(page, /ใส่ น้ำเปล่า/);
+  await page.getByRole("button", { name: "เอา น้ำเปล่า ออก" }).first().click(); // removed again
+
+  await page.goto("/checkout");
+  const lines = page.getByTestId("cart-line");
+  await expect(lines).toHaveCount(2);
+  // hand-calculated: 60 + 2 x 35 = 130 baht
+  await expect(page.getByTestId("cart-total")).toHaveText("130 บาท");
+  await page.getByRole("button", { name: "ลดจำนวน ชาเย็น" }).click();
+  await expect(page.getByTestId("cart-total")).toHaveText("95 บาท");
+
+  // name is required and validated before anything is sent
+  await page.getByRole("button", { name: "ยืนยันสั่งอาหาร" }).click();
+  await expect(page.getByText("กรุณากรอกชื่อ")).toBeVisible();
+  await page.getByLabel("ชื่อสำหรับเรียกรับอาหาร").fill("<b>x</b>");
+  await page.getByRole("button", { name: "ยืนยันสั่งอาหาร" }).click();
+  await expect(page.getByText(/ใช้ได้เฉพาะตัวอักษร/)).toBeVisible();
+
+  await page.getByLabel("ชื่อสำหรับเรียกรับอาหาร").fill(name);
+  await page.getByRole("button", { name: "ยืนยันสั่งอาหาร" }).click();
+  await page.waitForURL(/\/order\/[A-Za-z0-9_-]{43}$/);
+  await expect(page.getByTestId("order-no")).toHaveText(/^\d{3}$/);
+  await expect(page.getByText(`คุณ${name}`)).toBeVisible();
+  await expect(page.locator(".stamp").first()).toContainText("รอทำ");
+  await expect(page.getByText("95 บาท").last()).toBeVisible();
+  await noHorizontalOverflow(page);
+
+  // cart is emptied, and the home page offers a way back to the order
+  await page.goto("/");
+  await expect(page.getByText(/ติดตามออเดอร์ล่าสุดของคุณ/)).toBeVisible();
+  await expect(page.getByTestId("mobile-cart-bar")).toHaveCount(0);
+  expect(await countOrdersNamed(name)).toBe(1);
+});
+
+test("double-clicking confirm creates exactly one order", async ({ page }) => {
+  const name = uniqueName("กดรัว");
+  await page.goto("/");
+  await addToCart(page, /ใส่ น้ำมะนาว/);
+  await page.goto("/checkout");
+  await page.getByLabel("ชื่อสำหรับเรียกรับอาหาร").fill(name);
+  await page.getByRole("button", { name: "ยืนยันสั่งอาหาร" }).dblclick();
+  await page.waitForURL(/\/order\//);
+  expect(await countOrdersNamed(name)).toBe(1);
+});
+
+test("sold-out food cannot be added, and a sold-out item already in the cart blocks checkout", async ({ page }) => {
+  await setAvailable("tom-yum", false);
+  await page.goto("/");
+  const card = page.getByTestId("food-card").filter({ hasText: "ต้มยำกุ้ง" });
+  await expect(card.getByText("หมดแล้ว")).toBeVisible();
+  await expect(card.getByRole("button")).toHaveCount(0);
+
+  await addToCart(page, /ใส่ ชาเย็น/);
+  await setAvailable("thai-tea", false); // sells out while the customer is deciding
+  await page.goto("/checkout");
+  await expect(page.getByRole("alert").filter({ hasText: "หมดแล้ว" })).toContainText("ชาเย็น หมดแล้ว");
+  await expect(page.getByRole("button", { name: "ยืนยันสั่งอาหาร" })).toBeDisabled();
+  await page.getByRole("button", { name: "เอา ชาเย็น ออก" }).click();
+  await expect(page.getByText("ตะกร้ายังว่าง")).toBeVisible();
+});
+
+test("an unknown tracking link shows a clear not-found page", async ({ page }) => {
+  await page.goto(`/order/${"x".repeat(43)}`);
+  await expect(page.getByRole("heading", { name: "ไม่พบออเดอร์นี้" })).toBeVisible();
+});
