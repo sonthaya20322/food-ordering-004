@@ -1,0 +1,122 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { ChevronLeft, CircleAlert, LoaderCircle } from "lucide-react";
+import { CartBill, cartTotals } from "@/components/cart-bill";
+import { customerNameSchema, NAME_MAX } from "@/domain/schemas";
+import { apiFetch, usePolling } from "@/lib/api-client";
+import { cart, useCart } from "@/lib/cart";
+import type { MenuData } from "@/lib/menu-types";
+import { rememberOrder } from "@/lib/my-orders";
+
+const KEY_STORE = "fo004_checkout_key";
+
+/** One key per checkout attempt; reused on retry so a dropped connection never creates a 2nd order. */
+function checkoutKey(): string {
+  let k = sessionStorage.getItem(KEY_STORE);
+  if (!k) {
+    k = crypto.randomUUID();
+    sessionStorage.setItem(KEY_STORE, k);
+  }
+  return k;
+}
+
+type Created = { orderNo: string; trackingToken: string; totalSatang: number };
+
+export function CheckoutClient() {
+  const router = useRouter();
+  const { data, reload } = usePolling<MenuData>("/api/menu", 30_000);
+  const lines = useCart();
+  const foods = useMemo(() => new Map((data?.foods ?? []).map((f) => [f.id, f])), [data]);
+  const { count, soldOut } = cartTotals(lines, foods);
+  const [name, setName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setFormError(null);
+    const parsed = customerNameSchema.safeParse(name);
+    if (!parsed.success) {
+      setNameError(parsed.error.issues[0].message);
+      return;
+    }
+    setNameError(null);
+    if (!count || soldOut.length) return;
+    setBusy(true);
+    const r = await apiFetch<Created>("/api/orders", {
+      method: "POST",
+      body: JSON.stringify({ customerName: parsed.data, items: lines, idempotencyKey: checkoutKey() }),
+    });
+    if (r.ok) {
+      sessionStorage.removeItem(KEY_STORE);
+      rememberOrder({ token: r.data.trackingToken, orderNo: r.data.orderNo, placedAt: new Date().toISOString() });
+      cart.clear();
+      router.replace(`/order/${r.data.trackingToken}`);
+      return;
+    }
+    setBusy(false);
+    if (r.error.code === "UNAVAILABLE") {
+      // The menu changed under the customer: start a fresh attempt after they fix the cart.
+      sessionStorage.removeItem(KEY_STORE);
+      await reload();
+    }
+    if (r.error.fields?.customerName) setNameError(r.error.fields.customerName);
+    setFormError(r.error.message);
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 pb-16">
+      <Link href="/" className="mt-4 inline-flex items-center gap-1 text-enamel">
+        <ChevronLeft aria-hidden size={18} /> กลับไปเลือกเมนู
+      </Link>
+      <h1 className="mt-3 text-3xl font-bold">ตรวจรายการ</h1>
+
+      <form onSubmit={submit} noValidate className="mt-5 rounded-[6px] bg-bill p-5 shadow-[var(--shadow-slip)]">
+        {data ? <CartBill lines={lines} foods={foods} /> : <div className="h-24 animate-pulse rounded bg-kraft-soft/60" />}
+
+        <div className="bill-rule mt-5 pt-5">
+          <label htmlFor="customerName" className="font-display text-lg font-semibold">
+            ชื่อสำหรับเรียกรับอาหาร
+          </label>
+          <p id="name-hint" className="text-sm text-ink-soft">ใช้ชื่อเล่นได้ ร้านจะเห็นชื่อนี้คู่กับเลขคิว</p>
+          <input
+            id="customerName"
+            name="customerName"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={NAME_MAX}
+            autoComplete="nickname"
+            aria-invalid={!!nameError}
+            aria-describedby={nameError ? "name-error" : "name-hint"}
+            className={`mt-2 h-12 w-full rounded-[6px] border-2 bg-white px-3 text-lg outline-none focus:border-enamel ${nameError ? "border-chili" : "border-kraft"}`}
+            placeholder="เช่น ต้น"
+          />
+          {nameError && (
+            <p id="name-error" className="mt-1 text-sm font-medium text-chili-deep">{nameError}</p>
+          )}
+        </div>
+
+        {formError && (
+          <p role="alert" className="mt-4 flex items-start gap-2 rounded-[6px] bg-chili/10 p-3 text-chili-deep">
+            <CircleAlert aria-hidden size={18} className="mt-0.5 shrink-0" />
+            {formError}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={busy || !count || soldOut.length > 0}
+          className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-[6px] bg-chili font-display text-xl font-semibold text-white hover:bg-chili-deep disabled:cursor-not-allowed disabled:bg-st-completed"
+        >
+          {busy && <LoaderCircle aria-hidden className="animate-spin" size={20} />}
+          {busy ? "กำลังส่งออเดอร์" : "ยืนยันสั่งอาหาร"}
+        </button>
+        {!count && data && <p className="mt-2 text-center text-sm text-ink-soft">ตะกร้ายังว่าง</p>}
+      </form>
+    </div>
+  );
+}
