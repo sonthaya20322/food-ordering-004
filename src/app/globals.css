@@ -31,14 +31,6 @@
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
   }
-  body {
-    /* faint paper grain from two offset dot grids: texture, not decoration */
-    background-image:
-      radial-gradient(rgb(107 66 38 / 0.035) 1px, transparent 1px),
-      radial-gradient(rgb(107 66 38 / 0.025) 1px, transparent 1px);
-    background-size: 22px 22px, 31px 31px;
-    background-position: 0 0, 11px 7px;
-  }
   h1, h2, h3 {
     font-family: var(--font-display);
     text-wrap: balance;

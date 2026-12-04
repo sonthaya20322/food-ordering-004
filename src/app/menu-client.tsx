@@ -72,6 +72,12 @@ export function MenuClient() {
               <button type="button" onClick={reload} className="font-semibold underline">ลองใหม่</button>
             </div>
           )}
+          {data && (
+            <h2 className="mb-3 flex items-baseline gap-2 text-lg font-bold">
+              {cat === "all" ? "เมนูทั้งหมด" : (data.categories.find((c) => c.id === cat)?.name ?? "เมนู")}
+              <span className="num text-sm font-normal text-ink-soft">{shown.length} รายการ</span>
+            </h2>
+          )}
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="เมนูอาหาร">
             {shown.map((f) => (
               <FoodCard key={f.id} food={f} qty={qtyOf(f.id)} />
