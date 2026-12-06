@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, CircleAlert, LoaderCircle } from "lucide-react";
 import { CartBill, cartTotals } from "@/components/cart-bill";
@@ -25,7 +24,6 @@ function checkoutKey(): string {
 type Created = { orderNo: string; trackingToken: string; totalSatang: number };
 
 export function CheckoutClient() {
-  const router = useRouter();
   const { data, reload } = usePolling<MenuData>("/api/menu", 30_000);
   const lines = useCart();
   const foods = useMemo(() => new Map((data?.foods ?? []).map((f) => [f.id, f])), [data]);
@@ -34,6 +32,16 @@ export function CheckoutClient() {
   const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Coming back with the browser's back button can restore this page exactly as it was left,
+  // spinner included: unlock it. (A fresh load, which is how the order page opens, starts clean.)
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setBusy(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   // Items that are no longer on the menu can never be ordered: drop them instead of blocking checkout.
   useEffect(() => {
@@ -60,7 +68,9 @@ export function CheckoutClient() {
       sessionStorage.removeItem(KEY_STORE);
       rememberOrder({ token: r.data.trackingToken, orderNo: r.data.orderNo, placedAt: new Date().toISOString() });
       cart.clear();
-      router.replace(`/order/${r.data.trackingToken}`);
+      // Full load, not a client transition: Next keeps this page's state alive for the next visit,
+      // and a kept "busy" would greet the customer's next order with a dead, spinning button.
+      window.location.replace(`/order/${r.data.trackingToken}`);
       return;
     }
     setBusy(false);
@@ -96,7 +106,7 @@ export function CheckoutClient() {
           <label htmlFor="customerName" className="font-display text-lg font-semibold">
             ชื่อสำหรับเรียกรับอาหาร
           </label>
-          <p id="name-hint" className="text-sm text-ink-soft">ใช้ชื่อเล่นได้ ร้านจะเห็นชื่อนี้คู่กับเลขคิว</p>
+          <p id="name-hint" className="text-sm text-ink-soft">ใช้ชื่อเล่นได้ ชื่อนี้จะขึ้นบนจอเรียกคิวคู่กับเลขคิว</p>
           <input
             id="customerName"
             name="customerName"

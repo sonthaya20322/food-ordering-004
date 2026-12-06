@@ -126,3 +126,51 @@ test("a hand-edited cart (unknown item, duplicates, bad quantities) is cleaned a
   await expect(page.getByTestId("order-no")).toBeVisible();
   expect(await countOrdersNamed(name)).toBe(1);
 });
+
+async function goCheckoutByLink(page: Page) {
+  // the way a customer gets there: the cart link (a client-side transition, not a fresh load)
+  await page.locator('a[href="/checkout"]:visible').first().click();
+  await page.waitForURL(/\/checkout$/);
+}
+
+test("ordering again in the same tab: the confirm button is ready, not still spinning from the last order", async ({ page }) => {
+  const names = [uniqueName("รอบหนึ่ง"), uniqueName("รอบสอง")];
+  await page.goto("/");
+  for (const name of names) {
+    await addToCart(page, /ใส่ ชาเย็น/);
+    await goCheckoutByLink(page);
+    const confirm = page.getByRole("button", { name: "ยืนยันสั่งอาหาร" });
+    await expect(confirm).toBeEnabled();
+    await expect(page.getByText("กำลังส่งออเดอร์")).toHaveCount(0);
+    await page.getByLabel("ชื่อสำหรับเรียกรับอาหาร").fill(name);
+    await confirm.click();
+    await page.waitForURL(/\/order\/[A-Za-z0-9_-]{43}$/);
+    await page.getByRole("link", { name: /สั่งเพิ่ม/ }).click();
+    await page.waitForURL(/\/$/);
+  }
+  for (const name of names) expect(await countOrdersNamed(name)).toBe(1);
+});
+
+test("a confirm that gets no answer gives up with a message, and pressing again places exactly one order", async ({ page }) => {
+  const name = uniqueName("เน็ตค้าง");
+  await page.clock.install();
+  await page.goto("/");
+  await addToCart(page, /ใส่ ชาเย็น/);
+  await goCheckoutByLink(page);
+  // the first attempt never reaches the shop: the connection just hangs
+  let hung = 0;
+  await page.route("**/api/orders", (route) => {
+    if (route.request().method() !== "POST" || hung++ > 0) return route.fallback();
+    // never answer
+  });
+  await page.getByLabel("ชื่อสำหรับเรียกรับอาหาร").fill(name);
+  await page.getByRole("button", { name: "ยืนยันสั่งอาหาร" }).click();
+  await expect(page.getByText("กำลังส่งออเดอร์")).toBeVisible();
+  await page.clock.fastForward(21_000);
+  await expect(page.getByText(/ระบบตอบช้า/)).toBeVisible();
+  const confirm = page.getByRole("button", { name: "ยืนยันสั่งอาหาร" });
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await page.waitForURL(/\/order\/[A-Za-z0-9_-]{43}$/);
+  expect(await countOrdersNamed(name)).toBe(1);
+});

@@ -4,9 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type ApiError = { code: string; message: string; fields?: Record<string, string>; foodIds?: number[]; currentStatus?: string };
 export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: ApiError };
 
+/** A request that has not answered in this long is given up, so no button can spin forever. */
+export const REQUEST_TIMEOUT_MS = 20_000;
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new DOMException("no answer in time", "TimeoutError")), REQUEST_TIMEOUT_MS);
   try {
     const res = await fetch(path, {
+      signal: ctl.signal,
       ...init,
       headers: { ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
       cache: "no-store",
@@ -14,8 +20,13 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     const body = await res.json().catch(() => null);
     if (res.ok) return { ok: true, status: res.status, data: body as T };
     return { ok: false, status: res.status, error: body?.error ?? { code: `HTTP_${res.status}`, message: "ระบบขัดข้องชั่วคราว กรุณาลองใหม่" } };
-  } catch {
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "TimeoutError") {
+      return { ok: false, status: 0, error: { code: "TIMEOUT", message: "ระบบตอบช้า กดอีกครั้งได้เลย (ไม่สั่งซ้ำ)" } };
+    }
     return { ok: false, status: 0, error: { code: "NETWORK", message: "เชื่อมต่อไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่" } };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
