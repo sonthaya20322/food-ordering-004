@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
-import { nextStatus, type OrderStatus, ORDER_STATUSES } from "@/domain/order-status";
+import { nextStatus, type OrderStatus, ORDER_STATUSES, type OrderType } from "@/domain/order-status";
 import { priceOrder, type CartLine, type PricedLine } from "@/domain/pricing";
 import { estimateWaitMinutes, formatOrderNo, shopDate } from "@/domain/queue";
 import { db, isDuplicateKey, withTransaction } from "../db";
@@ -9,13 +9,13 @@ import { foodsForPricing } from "./menu";
 
 export type OrderItem = { foodId: number; foodName: string; unitPriceSatang: number; qty: number; lineTotalSatang: number };
 export type VendorOrder = {
-  id: number; orderNo: string; orderDate: string; customerName: string; totalSatang: number; status: OrderStatus;
+  id: number; orderNo: string; orderDate: string; customerName: string; totalSatang: number; status: OrderStatus; orderType: OrderType;
   createdAt: string; preparingAt: string | null; readyAt: string | null; completedAt: string | null; items: OrderItem[];
 };
 
 type OrderRow = RowDataPacket & {
   id: number; order_no: string; order_date: Date | string; customer_name: string; total_satang: number;
-  status: OrderStatus; tracking_token: string; created_at: Date; preparing_at: Date | null; ready_at: Date | null;
+  status: OrderStatus; order_type: OrderType; tracking_token: string; created_at: Date; preparing_at: Date | null; ready_at: Date | null;
   completed_at: Date | null; queue_seq: number;
 };
 
@@ -43,7 +43,7 @@ async function findByIdempotencyKey(key: string) {
 }
 
 export async function createOrder(input: {
-  customerName: string; items: CartLine[]; idempotencyKey: string; now?: Date;
+  customerName: string; items: CartLine[]; idempotencyKey: string; orderType?: OrderType; now?: Date;
 }): Promise<CreateOrderResult> {
   // Same key again (double tap, retry after network drop) → the original order, never a second one.
   const existing = await findByIdempotencyKey(input.idempotencyKey);
@@ -61,9 +61,9 @@ export async function createOrder(input: {
       const seq = await nextQueueSeq(conn, orderDate);
       const orderNo = formatOrderNo(seq);
       const [res] = await conn.execute<ResultSetHeader>(
-        `INSERT INTO order_004_tb (order_date, queue_seq, order_no, customer_name, total_satang, status, tracking_token, idempotency_key)
-         VALUES (?, ?, ?, ?, ?, 'Pending', ?, ?)`,
-        [orderDate, seq, orderNo, input.customerName, priced.totalSatang, token, input.idempotencyKey],
+        `INSERT INTO order_004_tb (order_date, queue_seq, order_no, customer_name, total_satang, status, order_type, tracking_token, idempotency_key)
+         VALUES (?, ?, ?, ?, ?, 'Pending', ?, ?, ?)`,
+        [orderDate, seq, orderNo, input.customerName, priced.totalSatang, input.orderType ?? "DineIn", token, input.idempotencyKey],
       );
       await insertItems(conn, res.insertId, priced.lines);
       await conn.execute(
@@ -120,7 +120,7 @@ async function itemsFor(orderIds: number[]): Promise<Map<number, OrderItem[]>> {
 }
 
 export type TrackView = {
-  orderNo: string; customerName: string; status: OrderStatus; totalSatang: number; items: OrderItem[];
+  orderNo: string; customerName: string; status: OrderStatus; orderType: OrderType; totalSatang: number; items: OrderItem[];
   createdAt: string; preparingAt: string | null; readyAt: string | null; completedAt: string | null;
   ordersAhead: number | null; etaMinutes: number | null;
 };
@@ -146,10 +146,25 @@ export async function trackByToken(token: string): Promise<TrackView | null> {
     etaMinutes = estimateWaitMinutes(prep.map((p) => Number(p.s)), ordersAhead);
   }
   return {
-    orderNo: o.order_no, customerName: o.customer_name, status: o.status, totalSatang: o.total_satang, items,
+    orderNo: o.order_no, customerName: o.customer_name, status: o.status, orderType: o.order_type, totalSatang: o.total_satang, items,
     createdAt: iso(o.created_at)!, preparingAt: iso(o.preparing_at), readyAt: iso(o.ready_at), completedAt: iso(o.completed_at),
     ordersAhead, etaMinutes,
   };
+}
+
+export type MyOrderStatus = { token: string; orderNo: string; customerName: string; status: OrderStatus };
+
+/** Status of the orders one device is following (unknown tokens are simply left out). */
+export async function statusByTokens(tokens: string[]): Promise<MyOrderStatus[]> {
+  const [rows] = await db().query<RowDataPacket[]>(
+    "SELECT tracking_token, order_no, customer_name, status FROM order_004_tb WHERE tracking_token IN (?)",
+    [tokens],
+  );
+  const byToken = new Map(rows.map((r) => [r.tracking_token as string, r]));
+  return tokens.flatMap((t) => {
+    const r = byToken.get(t);
+    return r ? [{ token: t, orderNo: r.order_no, customerName: r.customer_name, status: r.status as OrderStatus }] : [];
+  });
 }
 
 export async function listVendorOrders(date: string, status?: OrderStatus) {
@@ -177,7 +192,7 @@ export async function listVendorOrders(date: string, status?: OrderStatus) {
   const items = await itemsFor(all.map((r) => r.id));
   const map = (r: OrderRow): VendorOrder => ({
     id: r.id, orderNo: r.order_no, orderDate: dateStr(r.order_date), customerName: r.customer_name, totalSatang: r.total_satang,
-    status: r.status, createdAt: iso(r.created_at)!, preparingAt: iso(r.preparing_at), readyAt: iso(r.ready_at),
+    status: r.status, orderType: r.order_type, createdAt: iso(r.created_at)!, preparingAt: iso(r.preparing_at), readyAt: iso(r.ready_at),
     completedAt: iso(r.completed_at), items: items.get(r.id) ?? [],
   });
   const counts = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as Record<OrderStatus, number>;
@@ -232,14 +247,21 @@ export async function advanceOrder(orderId: number, expected: OrderStatus, actor
 
 // ---------- public pickup board (numbers only, no names) ----------
 
-export async function boardView(date: string) {
+export type BoardEntry = { orderNo: string; name: string; orderType: OrderType };
+
+/**
+ * Pickup screen: queue number + the name the customer typed (the Owner chose names, 2026-12-06,
+ * so the shop can call people) + eat-in or takeaway. Never items, totals, times or tokens.
+ */
+export async function boardView(date: string): Promise<{ preparing: BoardEntry[]; ready: BoardEntry[] }> {
   const [rows] = await db().execute<RowDataPacket[]>(
-    `SELECT order_no, status FROM order_004_tb
+    `SELECT order_no, customer_name, order_type, status FROM order_004_tb
       WHERE order_date = ? AND status IN ('Preparing','Ready') ORDER BY queue_seq`,
     [date],
   );
+  const entry = (r: RowDataPacket): BoardEntry => ({ orderNo: r.order_no, name: r.customer_name, orderType: r.order_type });
   return {
-    preparing: rows.filter((r) => r.status === "Preparing").map((r) => r.order_no as string),
-    ready: rows.filter((r) => r.status === "Ready").map((r) => r.order_no as string),
+    preparing: rows.filter((r) => r.status === "Preparing").map(entry),
+    ready: rows.filter((r) => r.status === "Ready").map(entry),
   };
 }

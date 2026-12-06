@@ -128,14 +128,42 @@ describe("public endpoints", () => {
     }
   });
 
-  it("board shows queue numbers but never customer names", async () => {
-    const a = await post("/api/orders", newOrderBody(undefined, "ชื่อลับมาก"));
+  it("board shows the queue number and the name to call, never items, totals or the tracking token", async () => {
+    const a = await post("/api/orders", newOrderBody(undefined, "ชื่อเรียกคิว"));
     await conn.query("UPDATE order_004_tb SET status = 'Ready' WHERE tracking_token = ?", [a.body.trackingToken]);
     const r = await api("/api/board");
-    expect(r.body).toEqual({ preparing: [], ready: ["001"] });
-    expect(r.text).not.toContain("ชื่อลับมาก");
+    expect(r.body).toEqual({ preparing: [], ready: [{ orderNo: "001", name: "ชื่อเรียกคิว", orderType: "DineIn" }] });
+    expect(r.text).not.toContain(a.body.trackingToken);
+    expect(r.text).not.toMatch(/total|Satang|items|foodName/i);
+  });
+
+  it("my orders: one request for every order this phone follows; only known tokens; status only", async () => {
+    const a = await post("/api/orders", newOrderBody(undefined, "ใบแรก"));
+    const b = await post("/api/orders", { ...newOrderBody(undefined, "ใบสอง"), orderType: "Takeaway" });
+    const r = await api(`/api/orders/mine?t=${a.body.trackingToken},${"q".repeat(43)},${b.body.trackingToken}`);
+    expect(r.status).toBe(200);
+    expect(r.body.orders.map((o: { orderNo: string; status: string }) => [o.orderNo, o.status])).toEqual([["001", "Pending"], ["002", "Pending"]]);
+    expect(r.text).not.toMatch(/total|Satang|items|foodName/i);
+  });
+
+  it.each([
+    ["no tokens", ""],
+    ["11 tokens", Array.from({ length: 11 }, (_, i) => `${String(i).padStart(2, "0")}${"a".repeat(41)}`).join(",")],
+    ["a repeated token", `${"a".repeat(43)},${"a".repeat(43)}`],
+    ["SQL-ish input", encodeURIComponent("' OR 1=1 --")],
+  ])("my orders rejects %s (400)", async (_l, q) => {
+    const r = await api(`/api/orders/mine?t=${q}`);
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe("BAD_TOKENS");
+  });
+
+  it("checkout refuses an order type that is not dine-in or takeaway", async () => {
+    const r = await post("/api/orders", { ...newOrderBody(), orderType: "Delivery" });
+    expect(r.status).toBe(400);
+    expect(Object.keys(r.body.error.fields)).toEqual(["orderType"]);
   });
 });
+
 
 describe("vendor auth", () => {
   it.each([

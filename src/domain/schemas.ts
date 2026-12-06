@@ -1,6 +1,6 @@
 // Input validation at the system edge. Unknown fields (price, total, status...) are stripped, never trusted.
 import { z } from "zod";
-import { ORDER_STATUSES } from "./order-status";
+import { ORDER_STATUSES, ORDER_TYPES } from "./order-status";
 
 export const MAX_LINES = 20;
 export const MAX_QTY = 20;
@@ -38,6 +38,8 @@ export const checkoutSchema = z
       .min(1, "ตะกร้ายังว่าง")
       .max(MAX_LINES, `สั่งได้ไม่เกิน ${MAX_LINES} รายการต่อออเดอร์`),
     idempotencyKey: z.uuid({ error: "คำขอไม่ถูกต้อง" }),
+    // Older pages that predate the choice send nothing: those orders are eaten at the shop.
+    orderType: z.enum(ORDER_TYPES, { error: "เลือกทานที่ร้านหรือกลับบ้าน" }).default("DineIn"),
   })
   .superRefine((v, ctx) => {
     const ids = v.items.map((i) => i.foodId);
@@ -63,6 +65,13 @@ export const loginSchema = z.object({
 export const foodToggleSchema = z.object({ isAvailable: z.boolean({ error: "ค่าต้องเป็น true/false" }) });
 
 export const trackingTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** The orders one device is following: 1-10 distinct tracking tokens. */
+export const MY_ORDERS_MAX = 10;
+export const myTokensSchema = z
+  .array(trackingTokenSchema)
+  .min(1)
+  .max(MY_ORDERS_MAX)
+  .refine((t) => new Set(t).size === t.length, "ซ้ำกัน");
 export const idParamSchema = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
 /** Flatten zod issues into { field: message } for per-field form errors. */

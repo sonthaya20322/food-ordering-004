@@ -18,9 +18,34 @@ for (const s of statements) {
   }
 }
 
+// Columns added after a table first shipped: CREATE TABLE IF NOT EXISTS leaves existing tables
+// alone, so add each one only where it is missing. Runs any number of times.
+const ADDED_COLUMNS = [
+  {
+    table: "order_004_tb",
+    column: "order_type",
+    ddl: "ALTER TABLE order_004_tb ADD COLUMN order_type ENUM('DineIn','Takeaway') NOT NULL DEFAULT 'DineIn' AFTER status",
+  },
+];
+for (const c of ADDED_COLUMNS) {
+  if (!/_004_tb$/.test(c.table) || !c.ddl.startsWith(`ALTER TABLE ${c.table} ADD COLUMN ${c.column} `)) {
+    throw new Error(`Refusing column change outside *_004_tb: ${c.ddl.slice(0, 60)}`);
+  }
+}
+
 const conn = await mysql.createConnection({ ...dbConfigFromEnv(), multipleStatements: false });
 try {
   for (const s of statements) await conn.query(s);
+  for (const c of ADDED_COLUMNS) {
+    const [have] = await conn.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
+      [c.table, c.column],
+    );
+    if (have.length === 0) {
+      await conn.query(c.ddl);
+      console.log(`added ${c.table}.${c.column}`);
+    }
+  }
   const [rows] = await conn.query(
     "SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE '%\\_004\\_tb' ORDER BY 1",
   );

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ORDER_STATUSES, canTransition, nextStatus, type OrderStatus } from "@/domain/order-status";
 import { priceOrder, type MenuFood } from "@/domain/pricing";
 import { daysBetween, estimateWaitMinutes, formatOrderNo, shopDate, shortThaiDate, validateViewDate } from "@/domain/queue";
-import { checkoutSchema, customerNameSchema } from "@/domain/schemas";
+import { checkoutSchema, customerNameSchema, MY_ORDERS_MAX, myTokensSchema } from "@/domain/schemas";
 import { formatBaht } from "@/domain/money";
 
 describe("order status workflow", () => {
@@ -66,7 +66,8 @@ describe("checkout validation", () => {
   it("normalises the name and strips unknown fields such as price/total/status", () => {
     const r = checkoutSchema.safeParse({ ...ok, total: 1, status: "Completed", items: [{ foodId: 1, qty: 2, price: 1 }] });
     expect(r.success).toBe(true);
-    expect(r.data).toEqual({ customerName: "สมชาย ใจดี", items: [{ foodId: 1, qty: 2 }], idempotencyKey: key });
+    // orderType defaults to eating at the shop when an older page sends nothing
+    expect(r.data).toEqual({ customerName: "สมชาย ใจดี", items: [{ foodId: 1, qty: 2 }], idempotencyKey: key, orderType: "DineIn" });
   });
 
   it.each([
@@ -85,9 +86,15 @@ describe("checkout validation", () => {
     ["over 50 pieces", { ...ok, items: [1, 2, 3].map((id) => ({ foodId: id, qty: 20 })) }],
     ["21 lines", { ...ok, items: Array.from({ length: 21 }, (_, i) => ({ foodId: i + 1, qty: 1 })) }],
     ["bad idempotency key", { ...ok, idempotencyKey: "abc" }],
+    ["unknown order type", { ...ok, orderType: "Delivery" }],
+    ["order type wrong case", { ...ok, orderType: "takeaway" }],
     ["missing body fields", {}],
   ])("rejects %s", (_label, body) => {
     expect(checkoutSchema.safeParse(body).success).toBe(false);
+  });
+
+  it("keeps an explicit takeaway choice", () => {
+    expect(checkoutSchema.parse({ ...ok, orderType: "Takeaway" }).orderType).toBe("Takeaway");
   });
 
   it("accepts Thai/English names with . - '", () => {
@@ -141,5 +148,24 @@ describe("money", () => {
   it("formats satang as baht", () => {
     expect(formatBaht(22500)).toBe("225 บาท");
     expect(formatBaht(150)).toBe("1.5 บาท");
+  });
+});
+
+describe("orders followed by one phone", () => {
+  const tok = (i: number) => `${String(i).padStart(2, "0")}${"a".repeat(41)}`;
+
+  it(`accepts 1 to ${MY_ORDERS_MAX} distinct tokens`, () => {
+    expect(myTokensSchema.safeParse([tok(1)]).success).toBe(true);
+    expect(myTokensSchema.safeParse(Array.from({ length: MY_ORDERS_MAX }, (_, i) => tok(i))).success).toBe(true);
+  });
+
+  it.each([
+    ["none", []],
+    ["one too many", Array.from({ length: MY_ORDERS_MAX + 1 }, (_, i) => tok(i))],
+    ["the same token twice", [tok(1), tok(1)]],
+    ["a malformed token", [tok(1), "abc"]],
+    ["SQL-ish input", ["' OR 1=1 --"]],
+  ])("rejects %s", (_l, list) => {
+    expect(myTokensSchema.safeParse(list).success).toBe(false);
   });
 });

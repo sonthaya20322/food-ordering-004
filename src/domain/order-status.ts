@@ -26,3 +26,8 @@ export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
 }
 
 export const ACTIVE_STATUSES: readonly OrderStatus[] = ["Pending", "Preparing", "Ready"];
+
+/** Eat at the shop or take away: the cook packs takeaway orders in a box. */
+export const ORDER_TYPES = ["DineIn", "Takeaway"] as const;
+export type OrderType = (typeof ORDER_TYPES)[number];
+export const ORDER_TYPE_LABEL: Record<OrderType, string> = { DineIn: "ทานที่ร้าน", Takeaway: "กลับบ้าน" };

@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS order_004_tb (
   customer_name    VARCHAR(40)  NOT NULL,
   total_satang     INT UNSIGNED NOT NULL,
   status           ENUM('Pending','Preparing','Ready','Completed') NOT NULL DEFAULT 'Pending',
+  order_type       ENUM('DineIn','Takeaway') NOT NULL DEFAULT 'DineIn',
   tracking_token   CHAR(43)     NOT NULL,
   idempotency_key  CHAR(36)     NOT NULL,
   created_at       DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

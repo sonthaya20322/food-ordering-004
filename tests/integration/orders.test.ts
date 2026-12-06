@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, db } from "@/server/db";
 import { setFoodAvailability } from "@/server/repositories/menu";
-import { advanceOrder, boardView, createOrder, listVendorOrders, trackByToken } from "@/server/repositories/order";
+import { advanceOrder, boardView, createOrder, listVendorOrders, statusByTokens, trackByToken } from "@/server/repositories/order";
 import { beginAttempt, markAttemptSucceeded, MAX_FAILURES, MAX_USER_FAILURES, verifyVendor } from "@/server/repositories/vendor";
 import { shopDate } from "@/domain/queue";
 import type { RowDataPacket } from "mysql2/promise";
@@ -158,7 +158,7 @@ describe("status workflow in the database", () => {
     expect((await trackByToken(a.token))?.ordersAhead).toBe(0);
   });
 
-  it("vendor list: counts per status; board shows numbers only", async () => {
+  it("vendor list: counts per status; board shows number, name and eat-in/takeaway only", async () => {
     const a = await newOrder();
     await newOrder();
     await advanceOrder(a.id, "Pending", "vendor");
@@ -168,8 +168,9 @@ describe("status workflow in the database", () => {
     const filtered = await listVendorOrders(today, "Preparing");
     expect(filtered.orders.map((o) => o.orderNo)).toEqual(["001"]);
     const board = await boardView(today);
-    expect(board).toEqual({ preparing: ["001"], ready: [] });
-    expect(JSON.stringify(board)).not.toContain("ทดสอบ");
+    // Owner 2026-12-06: the pickup screen calls people by name (it used to show numbers only)
+    expect(board).toEqual({ preparing: [{ orderNo: "001", name: "ทดสอบ", orderType: "DineIn" }], ready: [] });
+    expect(JSON.stringify(board)).not.toMatch(/token|total|Satang|items|น้ำเปล่า/i);
   });
 
   it("unfinished orders from earlier days show up as stale for the vendor", async () => {
@@ -224,5 +225,32 @@ describe("vendor login protection", () => {
     for (let i = 0; i < MAX_FAILURES; i++) await fail("vendor", "4.4.4.4");
     await db().query("UPDATE login_attempt_004_tb SET attempted_at = attempted_at - INTERVAL 16 MINUTE");
     expect(await lockedNow("vendor", "4.4.4.4")).toBe(false);
+  });
+});
+
+describe("dine-in / takeaway and the orders one phone follows", () => {
+  it("stores the takeaway choice and shows it to the vendor, the tracker and the board", async () => {
+    const r = await createOrder({ customerName: "กลับบ้าน", items: [{ foodId: food("water").id, qty: 1 }], idempotencyKey: randomUUID(), orderType: "Takeaway" });
+    if (!r.ok) throw new Error();
+    const [[row]] = await db().query<RowDataPacket[]>("SELECT order_type FROM order_004_tb WHERE tracking_token = ?", [r.trackingToken]);
+    expect(row.order_type).toBe("Takeaway");
+    expect((await trackByToken(r.trackingToken))?.orderType).toBe("Takeaway");
+    expect((await listVendorOrders(today)).orders[0].orderType).toBe("Takeaway");
+    const dine = await order([{ foodId: food("water").id, qty: 1 }]);
+    if (!dine.ok) throw new Error();
+    expect((await trackByToken(dine.trackingToken))?.orderType).toBe("DineIn");
+  });
+
+  it("returns only known tokens, in the order asked, with no money or items", async () => {
+    const a = await order([{ foodId: food("water").id, qty: 1 }], "เอ");
+    const b = await order([{ foodId: food("water").id, qty: 1 }], "บี");
+    if (!a.ok || !b.ok) throw new Error();
+    await advanceOrder(Number((await db().query<RowDataPacket[]>("SELECT id FROM order_004_tb WHERE tracking_token = ?", [b.trackingToken]))[0][0].id), "Pending", "test");
+    const unknown = "z".repeat(43);
+    const got = await statusByTokens([b.trackingToken, unknown, a.trackingToken]);
+    expect(got).toEqual([
+      { token: b.trackingToken, orderNo: "002", customerName: "บี", status: "Preparing" },
+      { token: a.trackingToken, orderNo: "001", customerName: "เอ", status: "Pending" },
+    ]);
   });
 });
