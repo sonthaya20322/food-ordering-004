@@ -1,5 +1,5 @@
 "use client";
-import { CircleAlert, Printer } from "lucide-react";
+import { CircleAlert, ExternalLink, Printer } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 
@@ -21,45 +21,66 @@ export function QrClient() {
       .catch(() => setQr(null));
   }, []);
 
+  const usable = qr !== null && !qr.localOnly;
+
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-16 print:max-w-none print:p-0">
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
+    <div className="mx-auto w-full max-w-4xl px-3 pb-16 sm:px-4 print:max-w-none print:p-0">
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-3 print:hidden">
         <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">โปสเตอร์ QR สั่งอาหาร</h1>
-          <p className="mt-1 text-ink-soft">พิมพ์ไปติดที่โต๊ะหรือหน้าร้าน ลูกค้าสแกนแล้วสั่งได้เลยโดยไม่ต้องต่อแถว</p>
+          <h1 className="text-[1.9rem] font-bold leading-tight text-white sm:text-4xl">โปสเตอร์ QR สั่งอาหาร</h1>
+          <p className="mt-1 max-w-[60ch] text-rail-soft">พิมพ์ไปติดที่โต๊ะหรือหน้าร้าน ลูกค้าสแกนแล้วเปิดเมนูบนมือถือ สั่งได้โดยไม่ต้องต่อแถว</p>
         </div>
-        <button type="button" onClick={() => window.print()} disabled={!qr}
-          className="inline-flex h-11 items-center gap-2 rounded-[6px] bg-roast px-4 font-semibold text-white hover:bg-ink disabled:opacity-60">
-          <Printer aria-hidden size={18} /> พิมพ์โปสเตอร์
-        </button>
+        {usable && (
+          <button type="button" onClick={() => window.print()}
+            className="inline-flex h-12 items-center gap-2 rounded-[12px] bg-chili px-5 font-display text-lg font-semibold text-white transition-colors hover:bg-chili-deep">
+            <Printer aria-hidden size={19} /> พิมพ์โปสเตอร์
+          </button>
+        )}
       </div>
 
+      {/* A QR that points at this computer would look fine but open nothing on a customer's phone: show none. */}
       {qr?.localOnly && (
-        <p role="alert" className="mt-4 flex items-start gap-2 rounded-[6px] bg-chili/10 p-3 text-chili-deep print:hidden">
-          <CircleAlert aria-hidden size={18} className="mt-0.5 shrink-0" />
-          QR นี้ชี้ไปที่ {qr.url} ซึ่งมือถือลูกค้าเปิดไม่ได้ ให้เปิดหน้านี้จากที่อยู่เว็บจริงของร้านก่อนพิมพ์
-        </p>
+        <section role="alert" className="mt-6 rounded-[20px] bg-bill p-6 text-ink" data-testid="qr-local">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-chili-deep">
+            <CircleAlert aria-hidden size={22} /> ยังสร้าง QR จากที่อยู่นี้ไม่ได้
+          </h2>
+          <p className="mt-2 max-w-[60ch]">
+            ตอนนี้เปิดหน้านี้จาก <span className="num font-semibold">{qr.url}</span> ซึ่งเป็นที่อยู่ในเครื่องนี้ มือถือลูกค้าเปิดไม่ได้ QR ที่ได้จะสแกนแล้วใช้งานไม่ได้
+          </p>
+          <p className="mt-2 max-w-[60ch]">เปิดหน้านี้จากเว็บจริงของร้านแล้วกดพิมพ์อีกครั้ง QR จะพาลูกค้าไปหน้าเมนูของร้านทันที</p>
+        </section>
       )}
 
-      <section className="mx-auto mt-6 max-w-md rounded-[6px] border-2 border-enamel bg-bill px-8 py-10 text-center print:mt-0 print:max-w-none print:border-4 print:py-16"
-        aria-label="ตัวอย่างโปสเตอร์">
-        <p className="font-display text-4xl font-bold leading-tight text-ink print:text-6xl">สแกนสั่งอาหาร</p>
-        <p className="mt-2 text-lg text-ink-soft print:text-2xl">ไม่ต้องต่อแถว รอเรียกเลขคิวที่จอหน้าร้าน</p>
-        <div className="mx-auto mt-6 aspect-square w-full max-w-72 print:max-w-[28rem]">
-          {qr ? (
-            // eslint-disable-next-line @next/next/no-img-element -- generated data URI, nothing to optimize
-            <img src={qr.src} alt={`QR ลิงก์เมนู ${qr.url}`} className="h-full w-full" data-testid="qr-image" />
-          ) : (
-            <div className="h-full w-full animate-pulse rounded bg-kraft-soft/60" />
-          )}
-        </div>
-        <ol className="bill-rule mt-6 space-y-1 pt-4 text-left text-ink print:text-xl">
-          <li>1. สแกน QR แล้วเลือกเมนู</li>
-          <li>2. ใส่ชื่อ กดยืนยัน รับเลขคิว</li>
-          <li>3. ดูสถานะบนมือถือ เลขขึ้น &ldquo;พร้อมรับ&rdquo; มารับได้เลย</li>
-        </ol>
-        {qr && <p className="num mt-4 break-all text-sm text-ink-soft">{qr.url}</p>}
-      </section>
+      {usable && (
+        <section className="mx-auto mt-6 grid max-w-3xl overflow-hidden rounded-[24px] bg-bill text-ink shadow-[var(--shadow-float)] sm:grid-cols-[1.1fr_1fr] print:mt-0 print:max-w-none print:grid-cols-1 print:rounded-none print:shadow-none"
+          aria-label="ตัวอย่างโปสเตอร์">
+          <div className="flex flex-col justify-between gap-6 bg-chili p-7 text-white print:p-12">
+            <div>
+              <p className="font-display text-lg font-semibold text-white/90">ครัวตามสั่ง</p>
+              <p className="mt-2 font-display text-[2.75rem] font-bold leading-[1.02] print:text-7xl">สแกน<br />สั่งอาหาร</p>
+              <p className="mt-3 text-lg text-white/90 print:text-2xl">ไม่ต้องต่อแถว รอเรียกเลขคิวที่จอหน้าร้าน</p>
+            </div>
+            <ol className="space-y-2 text-[1.05rem] print:text-xl">
+              <li className="flex gap-3"><span className="num grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white font-bold text-chili">1</span> สแกน QR แล้วเลือกเมนู</li>
+              <li className="flex gap-3"><span className="num grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white font-bold text-chili">2</span> ใส่ชื่อ กดยืนยัน รับเลขคิว</li>
+              <li className="flex gap-3"><span className="num grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white font-bold text-chili">3</span> เลขขึ้น &ldquo;พร้อมรับ&rdquo; มารับได้เลย</li>
+            </ol>
+          </div>
+          <div className="flex flex-col items-center justify-center p-7 print:p-12">
+            {/* eslint-disable-next-line @next/next/no-img-element -- generated data URI, nothing to optimize */}
+            <img src={qr.src} alt={`QR ลิงก์เมนู ${qr.url}`} className="aspect-square w-full max-w-72 print:max-w-[26rem]" data-testid="qr-image" />
+            <p className="num mt-4 break-all text-center text-sm text-ink-soft">{qr.url}</p>
+          </div>
+        </section>
+      )}
+
+      {usable && (
+        <a href={qr.url} target="_blank" rel="noopener" className="mx-auto mt-4 flex w-fit items-center gap-1.5 text-rail-soft print:hidden">
+          <ExternalLink aria-hidden size={16} /> เปิดลิงก์ที่ QR พาไป
+        </a>
+      )}
+
+      {!qr && <div className="mx-auto mt-6 h-96 max-w-3xl animate-pulse rounded-[24px] bg-rail-up print:hidden" />}
     </div>
   );
 }

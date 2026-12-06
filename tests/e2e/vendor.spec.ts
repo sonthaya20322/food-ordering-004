@@ -88,6 +88,7 @@ test("B1-B8 board shows the order, counts per status, and advances one step at a
   await expect(card).toContainText("× 2");
   await expect(card).toContainText("ชาเย็น");
   await expect(card).toContainText("155 บาท");
+  await expect(card.getByTestId("order-age")).toContainText("นาที"); // today's orders show how long they have waited
 
   // B8: counts come from the server and move with each step
   const before = { Pending: await count(page, "Pending"), Preparing: await count(page, "Preparing"), Ready: await count(page, "Ready"), Completed: await count(page, "Completed") };
@@ -188,7 +189,7 @@ test("two tabs pressing the same step: one wins, the other is told and refreshed
   await tab2.close();
 });
 
-test("date picker: today is the max, 30 days back is the min, past days are read-only, bad dates refused", async ({ page }) => {
+test("date picker: today is the max, 30 days back is the min, past days are read-only, bad dates refused", async ({ page, request }) => {
   await login(page);
   const input = page.getByLabel("เลือกวันที่");
   const today = await input.inputValue();
@@ -219,11 +220,22 @@ test("date picker: today is the max, 30 days back is the min, past days are read
     );
     return r.insertId;
   });
+  const fresh = await placeOrder(request, uniqueName("วันนี้"), [{ slug: "thai-tea", qty: 1 }]);
   try {
     // today: it shows in the "left over" section and can still be worked on
     await page.reload();
     const staleSection = page.getByRole("region", { name: /ค้างจากวันก่อน/ });
     await expect(staleSection.locator(`[data-order-no="${orderNo}"]`).getByRole("button", { name: "เริ่มทำ" })).toBeVisible();
+    // it carries its date, so "001" from yesterday cannot be mistaken for today's "001"
+    const [, mm, dd] = yesterday.split("-").map(Number);
+    const months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+    await expect(staleSection.locator(`[data-order-no="${orderNo}"] [data-testid="order-date"]`)).toHaveText(`${dd} ${months[mm - 1]}`);
+    // and no minutes timer: a day-old order would read thousands of minutes
+    await expect(staleSection.locator(`[data-order-no="${orderNo}"] [data-testid="order-age"]`)).toHaveCount(0);
+    // today's own cards carry no date
+    const todayCard = page.locator(`[data-testid="col-Pending"] [data-order-no="${fresh.orderNo}"]`);
+    await expect(todayCard).toBeAttached();
+    await expect(todayCard.getByTestId("order-date")).toHaveCount(0);
 
     // that past day opens read-only: the order is listed but has no action button
     await input.fill(yesterday);
@@ -286,10 +298,11 @@ test("pickup board shows queue numbers only, never customer names", async ({ pag
 test("QR poster links to the menu and logout ends the session", async ({ page }) => {
   await login(page);
   await page.goto("/vendor/qr");
-  await expect(page.getByTestId("qr-image")).toBeVisible();
-  await expect(page.getByTestId("qr-image")).toHaveAttribute("alt", /http:\/\/127\.0\.0\.1:3300\//);
-  // printed from this computer, the QR would point at an address customers' phones cannot open
-  await expect(page.getByRole("alert").filter({ hasText: "มือถือลูกค้าเปิดไม่ได้" })).toBeVisible();
+  // opened from this computer, a QR would point at an address customers' phones cannot open:
+  // no QR and no print button at all, only the explanation (the public site is proven by tests/live/qr-scan.mjs)
+  await expect(page.getByRole("alert").filter({ hasText: "มือถือลูกค้าเปิดไม่ได้" })).toContainText("127.0.0.1:3300");
+  await expect(page.getByTestId("qr-image")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "พิมพ์โปสเตอร์" })).toHaveCount(0);
   // log out from another vendor page, so "back" returns to the QR page (which has no data call of its own)
   await page.getByRole("link", { name: "เมนูหมด" }).click();
   await expect(page).toHaveURL(/\/vendor\/menu$/);

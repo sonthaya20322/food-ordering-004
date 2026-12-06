@@ -21,21 +21,21 @@ export function cartTotals(lines: CartLine[], foods: Map<number, MenuFoodItem>) 
 
 export function QtyStepper({ foodId, qty, name }: { foodId: number; qty: number; name: string }) {
   return (
-    <div className="inline-flex items-center rounded-[6px] border border-roast/40 bg-bill" role="group" aria-label={`จำนวน ${name}`}>
+    <div className="inline-flex items-center rounded-full bg-board" role="group" aria-label={`จำนวน ${name}`}>
       <button
         type="button"
         onClick={() => cart.setQty(foodId, qty - 1)}
-        className="grid h-10 w-10 place-items-center text-roast hover:bg-kraft-soft/60 active:bg-kraft-soft"
+        className="grid h-10 w-10 place-items-center rounded-full text-roast hover:bg-kraft-soft active:bg-kraft"
         aria-label={qty === 1 ? `เอา ${name} ออก` : `ลดจำนวน ${name}`}
       >
         {qty === 1 ? <Trash2 aria-hidden size={16} /> : <Minus aria-hidden size={16} />}
       </button>
-      <span className="num w-8 text-center font-semibold" aria-live="polite">{qty}</span>
+      <span className="num w-7 text-center font-display text-lg font-bold" aria-live="polite">{qty}</span>
       <button
         type="button"
         onClick={() => cart.setQty(foodId, qty + 1)}
         disabled={qty >= MAX_QTY}
-        className="grid h-10 w-10 place-items-center text-roast hover:bg-kraft-soft/60 active:bg-kraft-soft disabled:cursor-not-allowed disabled:opacity-40"
+        className="grid h-10 w-10 place-items-center rounded-full text-roast hover:bg-kraft-soft active:bg-kraft disabled:cursor-not-allowed disabled:opacity-40"
         aria-label={`เพิ่มจำนวน ${name}`}
       >
         <Plus aria-hidden size={16} />
@@ -71,14 +71,14 @@ export function CartBill({ lines, foods }: { lines: CartLine[]; foods: Map<numbe
         })}
       </ul>
       {soldOut.length > 0 && (
-        <p role="alert" className="mt-2 flex items-start gap-2 rounded-[6px] bg-chili/10 p-3 text-sm text-chili-deep">
+        <p role="alert" className="mt-2 flex items-start gap-2 rounded-[12px] bg-chili/10 p-3 text-sm text-chili-deep">
           <CircleAlert aria-hidden size={18} className="mt-0.5 shrink-0" />
           {soldOut.map((f) => f.name).join(", ")} หมดแล้ว กรุณาเอาออกก่อนยืนยันออเดอร์
         </p>
       )}
       <div className="bill-rule mt-3 flex items-baseline justify-between pt-3">
         <span className="font-display text-lg font-semibold">รวมทั้งหมด</span>
-        <span className="num font-display text-2xl font-bold text-roast" data-testid="cart-total">{formatBaht(total)}</span>
+        <span className="num font-display text-[1.75rem] font-bold text-roast" data-testid="cart-total">{formatBaht(total)}</span>
       </div>
     </div>
   );

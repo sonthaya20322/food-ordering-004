@@ -33,13 +33,13 @@ export function VendorNav() {
     <>
       {LINKS.map(({ href, label, icon: Icon }) => (
         <Link key={href} href={href} aria-current={path === href ? "page" : undefined}
-          className={`flex items-center gap-1.5 rounded-[6px] px-2.5 py-2 no-underline ${path === href ? "bg-roast text-white" : "text-roast hover:bg-kraft-soft/60"}`}>
-          <Icon aria-hidden size={16} /> <span className="hidden sm:inline">{label}</span>
+          className={`flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 no-underline transition-colors ${path === href ? "bg-bill font-semibold text-ink" : "text-rail-text hover:bg-rail-line"}`}>
+          <Icon aria-hidden size={17} /> <span className="hidden sm:inline">{label}</span>
           <span className="sr-only sm:hidden">{label}</span>
         </Link>
       ))}
-      <a href="/board" target="_blank" rel="noopener" className="flex items-center gap-1.5 rounded-[6px] px-2.5 py-2 text-roast no-underline hover:bg-kraft-soft/60">
-        <Monitor aria-hidden size={16} /> <span className="hidden md:inline">จอเรียกคิว</span>
+      <a href="/board" target="_blank" rel="noopener" className="flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-rail-text no-underline transition-colors hover:bg-rail-line">
+        <Monitor aria-hidden size={17} /> <span className="hidden md:inline">จอเรียกคิว</span>
         <span className="sr-only md:hidden">จอเรียกคิว</span>
       </a>
       <button type="button"
@@ -47,8 +47,8 @@ export function VendorNav() {
           await apiFetch("/api/vendor/logout", { method: "POST", body: "{}" });
           router.replace("/vendor/login");
         }}
-        className="flex items-center gap-1.5 rounded-[6px] px-2.5 py-2 text-ink-soft hover:bg-kraft-soft/60">
-        <LogOut aria-hidden size={16} /> <span className="hidden md:inline">ออกจากระบบ</span>
+        className="flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-rail-soft transition-colors hover:bg-rail-line hover:text-rail-text">
+        <LogOut aria-hidden size={17} /> <span className="hidden md:inline">ออกจากระบบ</span>
         <span className="sr-only md:hidden">ออกจากระบบ</span>
       </button>
     </>

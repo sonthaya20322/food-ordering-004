@@ -62,7 +62,7 @@ test("A3-A9 cart add/increase/decrease/remove, total, name, confirm, queue numbe
   await page.waitForURL(/\/order\/[A-Za-z0-9_-]{43}$/);
   await expect(page.getByTestId("order-no")).toHaveText(/^\d{3}$/);
   await expect(page.getByText(`คุณ${name}`)).toBeVisible();
-  await expect(page.locator(".stamp").first()).toContainText("รอทำ");
+  await expect(page.getByTestId("order-status")).toContainText("รอทำ");
   await expect(page.getByText("95 บาท").last()).toBeVisible();
   await noHorizontalOverflow(page);
 

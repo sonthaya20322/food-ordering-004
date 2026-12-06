@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ChefHat, PackageCheck } from "lucide-react";
+import { BrandMark } from "@/components/site-header";
 import { usePolling } from "@/lib/api-client";
 
 type BoardData = { preparing: string[]; ready: string[] };
@@ -42,40 +43,40 @@ export function BoardScreen() {
   }, [data]);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-paper">
-      <header className="flex items-center justify-between border-b-4 border-enamel px-6 py-3">
-        <h1 className="font-display text-2xl font-bold sm:text-3xl">ครัวตามสั่ง · จอเรียกคิว</h1>
-        <p className="font-display text-2xl font-bold text-roast sm:text-3xl"><Clock /></p>
+    <div className="on-rail flex min-h-dvh flex-col bg-rail text-rail-text">
+      <header className="flex items-center justify-between px-6 pb-2 pt-5 sm:px-10">
+        <BrandMark tone="rail" />
+        <p className="queue-no text-4xl text-white sm:text-5xl"><Clock /></p>
       </header>
-      {error && <p role="alert" className="bg-chili px-6 py-2 text-white">ขาดการเชื่อมต่อ กำลังลองใหม่</p>}
-      <main className="grid flex-1 gap-0 md:grid-cols-[2fr_3fr]">
-        <section aria-labelledby="b-prep" className="border-b-2 border-dashed border-kraft p-6 md:border-b-0 md:border-r-2">
-          <h2 id="b-prep" className="flex items-center gap-2 text-2xl font-bold text-st-preparing sm:text-3xl">
-            <ChefHat aria-hidden size={30} /> กำลังทำ
+      {error && <p role="alert" className="mx-6 rounded-[12px] bg-chili px-4 py-2 text-white sm:mx-10">ขาดการเชื่อมต่อ กำลังลองใหม่</p>}
+      <main className="grid flex-1 gap-4 p-4 sm:p-6 md:grid-cols-[2fr_3fr] lg:px-10">
+        <section aria-labelledby="b-prep" className="rounded-[24px] bg-rail-up p-6 sm:p-8">
+          <h2 id="b-prep" className="flex items-center gap-3 text-3xl font-bold text-white sm:text-4xl">
+            <ChefHat aria-hidden size={34} className="text-[#f2b544]" /> กำลังทำ
           </h2>
-          <ul className="mt-5 flex flex-wrap gap-3" data-testid="board-preparing">
+          <ul className="mt-6 flex flex-wrap gap-3" data-testid="board-preparing">
             {data?.preparing.map((n) => (
-              <li key={n} className="num rounded-[6px] bg-bill px-4 py-2 font-display text-4xl font-bold text-ink shadow-[var(--shadow-slip)] sm:text-5xl">{n}</li>
+              <li key={n} className="queue-no rounded-[14px] bg-rail-line px-5 py-3 text-5xl text-rail-text sm:text-6xl">{n}</li>
             ))}
           </ul>
-          {data && !data.preparing.length && <p className="mt-6 text-xl text-ink-soft">ยังไม่มีคิวที่กำลังทำ</p>}
+          {data && !data.preparing.length && <p className="mt-6 text-2xl text-rail-soft">ยังไม่มีคิวที่กำลังทำ</p>}
         </section>
-        <section aria-labelledby="b-ready" className="bg-st-ready/5 p-6">
-          <h2 id="b-ready" className="flex items-center gap-2 text-2xl font-bold text-st-ready sm:text-3xl">
-            <PackageCheck aria-hidden size={30} /> พร้อมรับ เชิญที่หน้าร้าน
+        <section aria-labelledby="b-ready" className="rounded-[24px] bg-st-ready p-6 sm:p-8">
+          <h2 id="b-ready" className="flex items-center gap-3 text-3xl font-bold text-white sm:text-4xl">
+            <PackageCheck aria-hidden size={34} /> พร้อมรับ เชิญที่หน้าร้าน
           </h2>
-          <ul className="mt-5 flex flex-wrap gap-4" data-testid="board-ready" aria-live="polite">
+          <ul className="mt-6 flex flex-wrap gap-4" data-testid="board-ready" aria-live="polite">
             {data?.ready.map((n) => (
               <li key={n}
-                className={`num rounded-[6px] px-6 py-4 font-display text-6xl font-bold text-white sm:text-7xl ${fresh.has(n) ? "bg-chili stamp-in" : "bg-st-ready"}`}>
+                className={`queue-no rounded-[18px] px-7 py-5 text-7xl sm:text-8xl ${fresh.has(n) ? "pop-in bg-chili text-white ring-4 ring-white" : "bg-bill text-ink"}`}>
                 {n}
               </li>
             ))}
           </ul>
-          {data && !data.ready.length && <p className="mt-6 text-xl text-ink-soft">ยังไม่มีคิวที่พร้อมรับ</p>}
+          {data && !data.ready.length && <p className="mt-6 text-2xl text-white/85">ยังไม่มีคิวที่พร้อมรับ</p>}
         </section>
       </main>
-      <footer className="px-6 py-3 text-ink-soft">สั่งอาหารได้ที่ QR หน้าร้าน · ดูสถานะของคุณบนมือถือได้ตลอด</footer>
+      <footer className="px-6 pb-5 text-lg text-rail-soft sm:px-10">สั่งอาหารได้ที่ QR หน้าร้าน · ดูสถานะของคุณบนมือถือได้ตลอด</footer>
     </div>
   );
 }

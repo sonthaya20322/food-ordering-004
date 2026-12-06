@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Store } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { MenuClient } from "./menu-client";
 
@@ -7,8 +8,8 @@ export default function Home() {
     <>
       <SiteHeader
         right={
-          <Link href="/vendor" className="rounded-[6px] px-3 py-2 text-roast hover:bg-kraft-soft/60">
-            สำหรับร้านค้า
+          <Link href="/vendor" className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3 font-medium text-roast no-underline hover:bg-board">
+            <Store aria-hidden size={17} /> สำหรับร้านค้า
           </Link>
         }
       />

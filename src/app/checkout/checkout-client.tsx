@@ -81,16 +81,18 @@ export function CheckoutClient() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pb-16">
-      <Link href="/" className="mt-4 inline-flex items-center gap-1 text-enamel">
-        <ChevronLeft aria-hidden size={18} /> กลับไปเลือกเมนู
+    <div className="mx-auto w-full max-w-xl px-3 pb-16 sm:px-4">
+      <Link href="/" className="mt-5 inline-flex h-10 items-center gap-1 rounded-[10px] pr-3 font-medium text-enamel no-underline hover:underline">
+        <ChevronLeft aria-hidden size={20} /> กลับไปเลือกเมนู
       </Link>
-      <h1 className="mt-3 text-3xl font-bold">ตรวจรายการ</h1>
+      <h1 className="mt-1 text-[2rem] font-bold leading-tight">ตรวจรายการ</h1>
 
-      <form onSubmit={submit} noValidate className="mt-5 rounded-[6px] bg-bill p-5 shadow-[var(--shadow-slip)]">
-        {data ? <CartBill lines={lines} foods={foods} /> : <div className="h-24 animate-pulse rounded bg-kraft-soft/60" />}
+      <form onSubmit={submit} noValidate className="mt-4 space-y-3">
+        <section className="rounded-[16px] bg-bill p-5 shadow-[var(--shadow-card)]" aria-label="รายการที่สั่ง">
+          {data ? <CartBill lines={lines} foods={foods} /> : <div className="h-24 animate-pulse rounded-[12px] bg-board" />}
+        </section>
 
-        <div className="bill-rule mt-5 pt-5">
+        <div className="rounded-[16px] bg-bill p-5 shadow-[var(--shadow-card)]">
           <label htmlFor="customerName" className="font-display text-lg font-semibold">
             ชื่อสำหรับเรียกรับอาหาร
           </label>
@@ -104,7 +106,7 @@ export function CheckoutClient() {
             autoComplete="nickname"
             aria-invalid={!!nameError}
             aria-describedby={nameError ? "name-error" : "name-hint"}
-            className={`mt-2 h-12 w-full rounded-[6px] border-2 bg-white px-3 text-lg outline-none focus:border-enamel ${nameError ? "border-chili" : "border-kraft"}`}
+            className={`mt-3 h-13 w-full rounded-[12px] border-2 bg-white px-4 text-lg outline-none transition-colors placeholder:text-[#7a6a5d] focus:border-enamel ${nameError ? "border-chili" : "border-kraft-soft"}`}
             placeholder="เช่น ต้น"
           />
           {nameError && (
@@ -113,7 +115,7 @@ export function CheckoutClient() {
         </div>
 
         {formError && (
-          <p role="alert" className="mt-4 flex items-start gap-2 rounded-[6px] bg-chili/10 p-3 text-chili-deep">
+          <p role="alert" className="flex items-start gap-2 rounded-[12px] bg-chili/10 p-3 text-chili-deep">
             <CircleAlert aria-hidden size={18} className="mt-0.5 shrink-0" />
             {formError}
           </p>
@@ -122,12 +124,12 @@ export function CheckoutClient() {
         <button
           type="submit"
           disabled={busy || !count || soldOut.length > 0}
-          className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-[6px] bg-chili font-display text-xl font-semibold text-white hover:bg-chili-deep disabled:cursor-not-allowed disabled:bg-st-completed"
+          className="flex h-14 w-full items-center justify-center gap-2 rounded-[14px] bg-chili font-display text-xl font-semibold text-white shadow-[var(--shadow-card)] transition-colors hover:bg-chili-deep disabled:cursor-not-allowed disabled:bg-st-completed disabled:shadow-none"
         >
           {busy && <LoaderCircle aria-hidden className="animate-spin" size={20} />}
           {busy ? "กำลังส่งออเดอร์" : "ยืนยันสั่งอาหาร"}
         </button>
-        {!count && data && <p className="mt-2 text-center text-sm text-ink-soft">ตะกร้ายังว่าง</p>}
+        {!count && data && <p className="text-center text-sm text-ink-soft">ตะกร้ายังว่าง</p>}
       </form>
     </div>
   );

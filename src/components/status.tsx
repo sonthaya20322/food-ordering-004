@@ -22,13 +22,25 @@ export const STATUS_COLOR: Record<OrderStatus, string> = {
   Completed: "text-st-completed",
 };
 
+/** Solid painted chip: white lettering on the status colour (all four pass 4.5:1). */
+export const STATUS_FILL: Record<OrderStatus, string> = {
+  Pending: "bg-st-pending",
+  Preparing: "bg-st-preparing",
+  Ready: "bg-st-ready",
+  Completed: "bg-st-completed",
+};
+
 const ICON = { Pending: Clock, Preparing: ChefHat, Ready: PackageCheck, Completed: Check } as const;
 
-export function StatusStamp({ status, animate = false, className = "" }: { status: OrderStatus; animate?: boolean; className?: string }) {
+export function StatusChip({ status, animate = false, onColor = false, className = "" }: { status: OrderStatus; animate?: boolean; onColor?: boolean; className?: string }) {
   const Icon = ICON[status];
   return (
-    <span key={animate ? status : undefined} className={`stamp ${STATUS_COLOR[status]} ${animate ? "stamp-in" : ""} ${className}`}>
-      <Icon aria-hidden size={16} strokeWidth={2.25} />
+    <span
+      key={animate ? status : undefined}
+      data-testid="order-status"
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-display text-sm font-semibold text-white ${onColor ? "bg-white/20" : STATUS_FILL[status]} ${animate ? "pop-in" : ""} ${className}`}
+    >
+      <Icon aria-hidden size={15} strokeWidth={2.5} />
       {STATUS_LABEL[status]}
     </span>
   );
