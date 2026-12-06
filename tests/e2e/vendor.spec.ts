@@ -282,17 +282,21 @@ test("sold-out toggle: customers can no longer order it, existing orders untouch
   }
 });
 
-test("pickup board shows queue numbers only, never customer names", async ({ page, request }) => {
-  const name = uniqueName("ลับ");
+// Owner 2026-12-06: the pickup screen calls people by the name they typed (it used to show numbers only).
+test("pickup board shows the queue number with the customer's name, never what they ordered or paid", async ({ page, request }) => {
+  const name = uniqueName("เรียก");
   const o = await placeOrder(request, name, [{ slug: "water", qty: 1 }]);
   await login(page);
   const { id } = await statusInDb(o.orderNo);
   expect((await page.request.post(`/api/vendor/orders/${id}/advance`, { data: { expectedStatus: "Pending" } })).status()).toBe(200);
   await page.goto("/board");
-  await expect(page.getByTestId("board-preparing")).toContainText(o.orderNo);
-  await expect(page.locator("body")).not.toContainText(name);
+  const entry = page.getByTestId("board-preparing").locator(`[data-order-no="${o.orderNo}"]`);
+  await expect(entry).toContainText(o.orderNo);
+  await expect(entry).toContainText(name);
+  await expect(page.locator("body")).not.toContainText("บาท");
+  await expect(page.locator("body")).not.toContainText("น้ำเปล่า");
   const api = await (await request.get("/api/board")).text();
-  expect(api).not.toContain(name);
+  expect(api).not.toContain(o.trackingToken);
 });
 
 test("QR poster links to the menu and logout ends the session", async ({ page }) => {
@@ -302,7 +306,7 @@ test("QR poster links to the menu and logout ends the session", async ({ page })
   // no QR and no print button at all, only the explanation (the public site is proven by tests/live/qr-scan.mjs)
   await expect(page.getByRole("alert").filter({ hasText: "มือถือลูกค้าเปิดไม่ได้" })).toContainText("127.0.0.1:3300");
   await expect(page.getByTestId("qr-image")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "พิมพ์โปสเตอร์" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "พิมพ์ป้าย QR แปะโต๊ะ" })).toHaveCount(0);
   // log out from another vendor page, so "back" returns to the QR page (which has no data call of its own)
   await page.getByRole("link", { name: "เมนูหมด" }).click();
   await expect(page).toHaveURL(/\/vendor\/menu$/);

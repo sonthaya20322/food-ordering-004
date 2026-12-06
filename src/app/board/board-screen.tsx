@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ChefHat, PackageCheck } from "lucide-react";
+import { ChefHat, PackageCheck, ShoppingBag } from "lucide-react";
 import { BrandMark } from "@/components/site-header";
 import { usePolling } from "@/lib/api-client";
 
-type BoardData = { preparing: string[]; ready: string[] };
+type Entry = { orderNo: string; name: string; orderType: "DineIn" | "Takeaway" };
+type BoardData = { preparing: Entry[]; ready: Entry[] };
 
 const clockFmt = new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
 
@@ -30,8 +31,8 @@ export function BoardScreen() {
   // Highlight numbers that just turned Ready so people waiting notice the change.
   useEffect(() => {
     if (!data) return;
-    const now = new Set(data.ready);
-    const added = prevReady.current ? data.ready.filter((n) => !prevReady.current!.has(n)) : [];
+    const now = new Set(data.ready.map((e) => e.orderNo));
+    const added = prevReady.current ? [...now].filter((n) => !prevReady.current!.has(n)) : [];
     prevReady.current = now;
     if (!added.length) return;
     const t1 = setTimeout(() => setFresh(new Set(added)), 0);
@@ -55,8 +56,12 @@ export function BoardScreen() {
             <ChefHat aria-hidden size={34} className="text-[#f2b544]" /> กำลังทำ
           </h2>
           <ul className="mt-6 flex flex-wrap gap-3" data-testid="board-preparing">
-            {data?.preparing.map((n) => (
-              <li key={n} className="queue-no rounded-[14px] bg-rail-line px-5 py-3 text-5xl text-rail-text sm:text-6xl">{n}</li>
+            {data?.preparing.map((e) => (
+              <li key={e.orderNo} data-order-no={e.orderNo} className="max-w-[14rem] rounded-[14px] bg-rail-line px-5 py-3 text-rail-text">
+                <span className="queue-no block text-5xl sm:text-6xl">{e.orderNo}</span>
+                <span className="mt-1 block truncate text-xl font-semibold">{e.name}</span>
+                {e.orderType === "Takeaway" && <TakeawayTag />}
+              </li>
             ))}
           </ul>
           {data && !data.preparing.length && <p className="mt-6 text-2xl text-rail-soft">ยังไม่มีคิวที่กำลังทำ</p>}
@@ -66,10 +71,12 @@ export function BoardScreen() {
             <PackageCheck aria-hidden size={34} /> พร้อมรับ เชิญที่หน้าร้าน
           </h2>
           <ul className="mt-6 flex flex-wrap gap-4" data-testid="board-ready" aria-live="polite">
-            {data?.ready.map((n) => (
-              <li key={n}
-                className={`queue-no rounded-[18px] px-7 py-5 text-7xl sm:text-8xl ${fresh.has(n) ? "pop-in bg-chili text-white ring-4 ring-white" : "bg-bill text-ink"}`}>
-                {n}
+            {data?.ready.map((e) => (
+              <li key={e.orderNo} data-order-no={e.orderNo}
+                className={`max-w-[20rem] rounded-[18px] px-7 py-5 ${fresh.has(e.orderNo) ? "pop-in bg-chili text-white ring-4 ring-white" : "bg-bill text-ink"}`}>
+                <span className="queue-no block text-7xl sm:text-8xl">{e.orderNo}</span>
+                <span className="mt-2 block truncate text-3xl font-bold">{e.name}</span>
+                {e.orderType === "Takeaway" && <TakeawayTag />}
               </li>
             ))}
           </ul>
@@ -78,5 +85,13 @@ export function BoardScreen() {
       </main>
       <footer className="px-6 pb-5 text-lg text-rail-soft sm:px-10">สั่งอาหารได้ที่ QR หน้าร้าน · ดูสถานะของคุณบนมือถือได้ตลอด</footer>
     </div>
+  );
+}
+
+function TakeawayTag() {
+  return (
+    <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-base font-semibold text-white">
+      <ShoppingBag aria-hidden size={16} /> กลับบ้าน
+    </span>
   );
 }
