@@ -42,3 +42,14 @@ export function estimateWaitMinutes(recentPrepSeconds: number[], ordersAhead: nu
   const minutes = Math.ceil((avg * (Math.max(0, ordersAhead) + 1)) / 60);
   return Math.min(Math.max(minutes, 1), 120);
 }
+
+const THAI_SHORT_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+
+/** Short Thai date for a shop day: "2026-12-04" → "4 ธ.ค." (fixed table, so it reads the same on every runtime). */
+export function shortThaiDate(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  const month = m ? Number(m[2]) : 0;
+  const day = m ? Number(m[3]) : 0;
+  if (!m || month < 1 || month > 12 || day < 1 || day > 31) throw new RangeError(`invalid date: ${ymd}`);
+  return `${day} ${THAI_SHORT_MONTHS[month - 1]}`;
+}

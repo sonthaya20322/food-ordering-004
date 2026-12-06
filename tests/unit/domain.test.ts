@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ORDER_STATUSES, canTransition, nextStatus, type OrderStatus } from "@/domain/order-status";
 import { priceOrder, type MenuFood } from "@/domain/pricing";
-import { daysBetween, estimateWaitMinutes, formatOrderNo, shopDate, validateViewDate } from "@/domain/queue";
+import { daysBetween, estimateWaitMinutes, formatOrderNo, shopDate, shortThaiDate, validateViewDate } from "@/domain/queue";
 import { checkoutSchema, customerNameSchema } from "@/domain/schemas";
 import { formatBaht } from "@/domain/money";
 
@@ -123,6 +123,17 @@ describe("queue + dates", () => {
     expect(estimateWaitMinutes([200, 300, 400], 2)).toBe(15);
     expect(estimateWaitMinutes([300, 300], 0)).toBeNull();
     expect(estimateWaitMinutes([10, 10, 10], 0)).toBe(1);
+  });
+});
+
+describe("short Thai date on stale cards", () => {
+  it("formats day and Thai month without the year", () => {
+    expect(shortThaiDate("2026-12-04")).toBe("4 ธ.ค.");
+    expect(shortThaiDate("2027-01-31")).toBe("31 ม.ค.");
+    expect(shortThaiDate("2026-05-09")).toBe("9 พ.ค.");
+  });
+  it("rejects malformed dates", () => {
+    for (const bad of ["2026-13-01", "2026-00-10", "2026-12-00", "2026-12-32", "04/12/2026", ""]) expect(() => shortThaiDate(bad)).toThrow(RangeError);
   });
 });
 
