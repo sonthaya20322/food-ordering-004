@@ -1,4 +1,12 @@
+import { networkInterfaces } from "node:os";
 import type { NextConfig } from "next";
+
+// Dev server only: let a phone on the same Wi-Fi open this machine by its LAN address (Next blocks
+// dev scripts from any host but localhost otherwise). Ignored by `next build` / production.
+const lanHosts = Object.values(networkInterfaces())
+  .flat()
+  .filter((n) => n && n.family === "IPv4" && !n.internal)
+  .map((n) => n!.address);
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -26,6 +34,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  allowedDevOrigins: ["127.0.0.1", ...lanHosts],
   turbopack: {
     rules: {
       "*.css": {
