@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { LogOut, Monitor, QrCode, ReceiptText, Soup } from "lucide-react";
+import { ChartColumn, LogOut, QrCode, ReceiptText, Soup } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 
 const LINKS = [
   { href: "/vendor", label: "ออเดอร์", icon: ReceiptText },
+  { href: "/vendor/sales", label: "ยอดขาย", icon: ChartColumn },
   { href: "/vendor/menu", label: "เมนูหมด", icon: Soup },
-  { href: "/vendor/qr", label: "โปสเตอร์ QR", icon: QrCode },
+  { href: "/vendor/qr", label: "ป้าย QR", icon: QrCode },
 ];
 
 export function VendorNav() {
@@ -34,22 +35,18 @@ export function VendorNav() {
       {LINKS.map(({ href, label, icon: Icon }) => (
         <Link key={href} href={href} aria-current={path === href ? "page" : undefined}
           className={`flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 no-underline transition-colors ${path === href ? "bg-bill font-semibold text-ink" : "text-rail-text hover:bg-rail-line"}`}>
-          <Icon aria-hidden size={17} /> <span className="hidden sm:inline">{label}</span>
-          <span className="sr-only sm:hidden">{label}</span>
+          <Icon aria-hidden size={17} /> <span className="hidden md:inline">{label}</span>
+          <span className="sr-only md:hidden">{label}</span>
         </Link>
       ))}
-      <a href="/board" target="_blank" rel="noopener" className="flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-rail-text no-underline transition-colors hover:bg-rail-line">
-        <Monitor aria-hidden size={17} /> <span className="hidden md:inline">จอเรียกคิว</span>
-        <span className="sr-only md:hidden">จอเรียกคิว</span>
-      </a>
       <button type="button"
         onClick={async () => {
           await apiFetch("/api/vendor/logout", { method: "POST", body: "{}" });
           router.replace("/vendor/login");
         }}
         className="flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-rail-soft transition-colors hover:bg-rail-line hover:text-rail-text">
-        <LogOut aria-hidden size={17} /> <span className="hidden md:inline">ออกจากระบบ</span>
-        <span className="sr-only md:hidden">ออกจากระบบ</span>
+        <LogOut aria-hidden size={17} /> <span className="hidden lg:inline">ออกจากระบบ</span>
+        <span className="sr-only lg:hidden">ออกจากระบบ</span>
       </button>
     </>
   );
