@@ -39,3 +39,19 @@ export function useMyOrders(): MyOrder[] {
     () => EMPTY,
   );
 }
+
+/** Stop following orders (received, or no longer known to the shop). */
+export function forgetOrders(tokens: string[]) {
+  if (!tokens.length) return;
+  const drop = new Set(tokens);
+  const next = read().filter((o) => !drop.has(o.token));
+  if (next.length === read().length) return;
+  snapshot = next;
+  localStorage.setItem(KEY, JSON.stringify(next));
+  listeners.forEach((l) => l());
+}
+
+/** Whether this device placed (and still follows) the order. */
+export function isMyOrder(token: string): boolean {
+  return read().some((o) => o.token === token);
+}

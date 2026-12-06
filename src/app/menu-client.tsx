@@ -3,18 +3,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, BellRing, Plus, ShoppingBasket, Ticket } from "lucide-react";
+import { MyOrdersPanel } from "@/components/my-orders-panel";
 import { CartBill, QtyStepper, cartTotals } from "@/components/cart-bill";
 import { formatBaht } from "@/domain/money";
 import { usePolling } from "@/lib/api-client";
 import { cart, useCart } from "@/lib/cart";
 import type { MenuCategory, MenuData, MenuFoodItem } from "@/lib/menu-types";
-import { useMyOrders } from "@/lib/my-orders";
 
 export function MenuClient() {
   // Refresh the menu every 30s so sold-out changes reach customers who are browsing.
   const { data, error, loading, reload } = usePolling<MenuData>("/api/menu", 30_000);
   const lines = useCart();
-  const myOrders = useMyOrders();
   const [cat, setCat] = useState<number | "all">("all");
 
   const foods = useMemo(() => new Map((data?.foods ?? []).map((f) => [f.id, f])), [data]);
@@ -47,22 +46,10 @@ export function MenuClient() {
         </div>
       </section>
 
-      {myOrders.length > 0 && (
-        <Link
-          href={`/order/${myOrders[0].token}`}
-          className="group mt-3 flex items-center gap-3 rounded-[14px] bg-enamel px-4 py-3 text-white no-underline shadow-[var(--shadow-card)]"
-        >
-          <span className="queue-no text-3xl">{myOrders[0].orderNo}</span>
-          <span className="flex-1 leading-tight">
-            ติดตามออเดอร์ล่าสุดของคุณ
-            <span className="block text-sm text-white/80">ดูสถานะและเวลารอ</span>
-          </span>
-          <ArrowRight aria-hidden size={20} className="transition-transform group-hover:translate-x-0.5" />
-        </Link>
-      )}
+      <MyOrdersPanel />
 
       <div className="sticky top-[84px] z-20 -mx-3 mt-4 bg-paper/95 px-3 py-2.5 sm:-mx-4 sm:px-4">
-        <div className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]" role="toolbar" aria-label="หมวดหมู่อาหาร">
+        <div className="relative flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]" role="toolbar" aria-label="หมวดหมู่อาหาร">
           {[{ id: "all" as const, name: "ทั้งหมด" }, ...(data?.categories ?? [])].map((c) => (
             <button
               key={c.id}

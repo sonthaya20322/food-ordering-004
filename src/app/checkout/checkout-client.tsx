@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, CircleAlert, LoaderCircle } from "lucide-react";
+import { ChevronLeft, CircleAlert, LoaderCircle, ShoppingBag, UtensilsCrossed } from "lucide-react";
 import { CartBill, cartTotals } from "@/components/cart-bill";
+import { ORDER_TYPE_LABEL, ORDER_TYPES, type OrderType } from "@/domain/order-status";
 import { customerNameSchema, NAME_MAX } from "@/domain/schemas";
 import { apiFetch, usePolling } from "@/lib/api-client";
 import { cart, useCart } from "@/lib/cart";
@@ -32,6 +33,7 @@ export function CheckoutClient() {
   const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [orderType, setOrderType] = useState<OrderType>("DineIn");
 
   // Coming back with the browser's back button can restore this page exactly as it was left,
   // spinner included: unlock it. (A fresh load, which is how the order page opens, starts clean.)
@@ -62,7 +64,7 @@ export function CheckoutClient() {
     setBusy(true);
     const r = await apiFetch<Created>("/api/orders", {
       method: "POST",
-      body: JSON.stringify({ customerName: parsed.data, items: lines, idempotencyKey: checkoutKey() }),
+      body: JSON.stringify({ customerName: parsed.data, items: lines, orderType, idempotencyKey: checkoutKey() }),
     });
     if (r.ok) {
       sessionStorage.removeItem(KEY_STORE);
@@ -101,6 +103,25 @@ export function CheckoutClient() {
         <section className="rounded-[16px] bg-bill p-5 shadow-[var(--shadow-card)]" aria-label="รายการที่สั่ง">
           {data ? <CartBill lines={lines} foods={foods} /> : <div className="h-24 animate-pulse rounded-[12px] bg-board" />}
         </section>
+
+        <fieldset className="rounded-[16px] bg-bill p-5 shadow-[var(--shadow-card)]">
+          <legend className="sr-only">ทานที่ร้านหรือกลับบ้าน</legend>
+          <p aria-hidden className="font-display text-lg font-semibold">ทานที่ร้านหรือกลับบ้าน</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {ORDER_TYPES.map((t) => {
+              const Icon = t === "DineIn" ? UtensilsCrossed : ShoppingBag;
+              const on = orderType === t;
+              return (
+                <label key={t} className={`flex h-13 cursor-pointer items-center justify-center gap-2 rounded-[12px] border-2 font-display text-lg font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-enamel ${
+                  on ? "border-ink bg-ink text-white" : "border-kraft-soft bg-white text-ink hover:border-kraft"
+                }`}>
+                  <input type="radio" name="orderType" value={t} checked={on} onChange={() => setOrderType(t)} className="sr-only" />
+                  <Icon aria-hidden size={18} /> {ORDER_TYPE_LABEL[t]}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <div className="rounded-[16px] bg-bill p-5 shadow-[var(--shadow-card)]">
           <label htmlFor="customerName" className="font-display text-lg font-semibold">

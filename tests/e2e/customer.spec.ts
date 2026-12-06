@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { countOrdersNamed, setAvailable } from "./db";
+import { countOrdersNamed, setAvailable, withDb } from "./db";
 
 // Unique per project so desktop and mobile runs never collide in the shared test DB.
 const uniqueName = (p: string) => `${p}${test.info().project.name.replace(/[^a-z]/g, "").slice(-6)}${Date.now() % 100000}`;
@@ -68,7 +68,8 @@ test("A3-A9 cart add/increase/decrease/remove, total, name, confirm, queue numbe
 
   // cart is emptied, and the home page offers a way back to the order
   await page.goto("/");
-  await expect(page.getByText(/ติดตามออเดอร์ล่าสุดของคุณ/)).toBeVisible();
+  await expect(page.getByTestId("my-order")).toContainText(await page.evaluate(() => JSON.parse(localStorage.getItem("fo004_orders") ?? "[]")[0]?.orderNo ?? "none"));
+  await noHorizontalOverflow(page);
   await expect(page.getByTestId("mobile-cart-bar")).toHaveCount(0);
   expect(await countOrdersNamed(name)).toBe(1);
 });
@@ -173,4 +174,98 @@ test("a confirm that gets no answer gives up with a message, and pressing again 
   await confirm.click();
   await page.waitForURL(/\/order\/[A-Za-z0-9_-]{43}$/);
   expect(await countOrdersNamed(name)).toBe(1);
+});
+
+// ---------- round 3: several orders, handover, eat-in/takeaway, receipt, calling ----------
+
+const setStatus = (token: string, status: string) =>
+  withDb((c) => c.query("UPDATE order_004_tb SET status = ?, completed_at = IF(? = 'Completed', UTC_TIMESTAMP(3), completed_at) WHERE tracking_token = ?", [status, status, token]));
+
+async function apiOrder(page: Page, name: string) {
+  const menu = await (await page.request.get("/api/menu")).json();
+  const tea = menu.foods.find((f: { name: string }) => f.name === "ชาเย็น");
+  const r = await page.request.post("/api/orders", { data: { customerName: name, items: [{ foodId: tea.id, qty: 1 }], idempotencyKey: crypto.randomUUID() } });
+  expect(r.status()).toBe(201);
+  return (await r.json()) as { orderNo: string; trackingToken: string };
+}
+
+/** Orders placed from this phone: the same list the checkout writes after each order. */
+async function rememberOnThisPhone(page: Page, orders: { orderNo: string; trackingToken: string }[]) {
+  await page.evaluate((list) => {
+    localStorage.setItem("fo004_orders", JSON.stringify(list.map((o) => ({ token: o.trackingToken, orderNo: o.orderNo, placedAt: new Date().toISOString() }))));
+  }, orders);
+}
+
+test("three orders from one phone are all followed on the menu; a handed-over one drops off", async ({ page }) => {
+  await page.goto("/");
+  const orders = [await apiOrder(page, uniqueName("หนึ่ง")), await apiOrder(page, uniqueName("สอง")), await apiOrder(page, uniqueName("สาม"))];
+  await rememberOnThisPhone(page, orders);
+  await setStatus(orders[1].trackingToken, "Ready");
+  await page.reload();
+  const mine = page.getByTestId("my-order");
+  await expect(mine).toHaveCount(3);
+  await expect(mine.first()).toContainText(orders[1].orderNo); // ready first
+  await expect(mine.first()).toContainText("มารับที่หน้าร้านได้เลย");
+  await noHorizontalOverflow(page); // long names are cut short, never widen the page
+
+  await setStatus(orders[1].trackingToken, "Completed");
+  await expect(mine).toHaveCount(2, { timeout: 15_000 });
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("fo004_orders") ?? "[]").map((o: { token: string }) => o.token));
+  expect(kept).not.toContain(orders[1].trackingToken);
+  expect(kept).toHaveLength(2);
+});
+
+test("when the shop hands the food over, the tracking page thanks the customer and returns to the menu", async ({ page }) => {
+  await page.goto("/");
+  const o = await apiOrder(page, uniqueName("รับแล้ว"));
+  await rememberOnThisPhone(page, [o]);
+  await page.goto(`/order/${o.trackingToken}`);
+  await expect(page.getByTestId("order-no")).toHaveText(o.orderNo);
+  await setStatus(o.trackingToken, "Completed");
+  await expect(page.getByTestId("leaving")).toContainText("กลับหน้าเมนูใน", { timeout: 15_000 });
+  await page.waitForURL((u) => u.pathname === "/", { timeout: 15_000 });
+  await expect(page.getByTestId("food-card").first()).toBeVisible();
+  await expect(page.getByTestId("my-order")).toHaveCount(0);
+});
+
+test("a customer who wants the receipt can stay on the page", async ({ page }) => {
+  await page.goto("/");
+  const o = await apiOrder(page, uniqueName("ใบเสร็จ"));
+  await rememberOnThisPhone(page, [o]);
+  await page.goto(`/order/${o.trackingToken}`);
+  await setStatus(o.trackingToken, "Completed");
+  await page.getByRole("button", { name: "อยู่ดูใบเสร็จ" }).click({ timeout: 15_000 });
+  await page.waitForTimeout(6_500); // longer than the countdown: still here
+  expect(new URL(page.url()).pathname).toBe(`/order/${o.trackingToken}`);
+  await expect(page.getByTestId("receipt")).toContainText(o.orderNo);
+});
+
+test("takeaway chosen at checkout reaches the shop, the receipt and the calling strip", async ({ page }) => {
+  const name = uniqueName("กลับบ้าน");
+  await page.goto("/");
+  await addToCart(page, /ใส่ ข้าวกะเพรา/);
+  await goCheckoutByLink(page);
+  await expect(page.getByRole("radio", { name: "ทานที่ร้าน" })).toBeChecked(); // default
+  await page.getByText("กลับบ้าน", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: "กลับบ้าน" })).toBeChecked();
+  await page.getByLabel("ชื่อสำหรับเรียกรับอาหาร").fill(name);
+  await page.getByRole("button", { name: "ยืนยันสั่งอาหาร" }).click();
+  await page.waitForURL(/\/order\/[A-Za-z0-9_-]{43}$/);
+  const token = page.url().split("/").pop()!;
+  const [[row]] = await withDb((c) => c.query<import("mysql2/promise").RowDataPacket[]>("SELECT order_type, order_no FROM order_004_tb WHERE tracking_token = ?", [token]));
+  expect(row.order_type).toBe("Takeaway");
+
+  const receipt = page.getByTestId("receipt");
+  await expect(receipt).toContainText("ครัวตามสั่ง");
+  await expect(receipt).toContainText(name);
+  await expect(receipt).toContainText("กลับบ้าน");
+  await expect(receipt).toContainText("ข้าวกะเพรา");
+  await expect(receipt).toContainText("60 บาท");
+  await expect(page.getByTestId("order-type")).toContainText("กลับบ้าน");
+
+  // ready: the calling strip on the customer's own phone shows their number and name
+  await setStatus(token, "Ready");
+  const calling = page.getByTestId("calling");
+  await expect(calling).toContainText(row.order_no, { timeout: 15_000 });
+  await expect(calling).toContainText(name);
 });
