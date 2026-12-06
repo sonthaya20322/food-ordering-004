@@ -52,6 +52,7 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · MySQL/Mar
    | `SESSION_SECRET` | สุ่มอย่างน้อย 32 ตัวอักษร (เช่น `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`) |
    | `VENDOR_USERNAME` `VENDOR_PASSWORD` | บัญชีร้านที่ `db:seed` สร้าง (รหัสอย่างน้อย 10 ตัว) |
    | `DB_POOL_LIMIT` | (ไม่บังคับ) จำนวน connection ต่อ instance ค่าเริ่มต้น 3 |
+   | `DEMO_QUICK_LOGIN` | (ไม่บังคับ) `1` = โหมดนำเสนอ: หน้า `/vendor/login` มีปุ่มเข้าเป็นร้านค้าโดยไม่ต้องใส่รหัส และปุ่มไปหน้าลูกค้า · **ค่าเริ่มต้นปิด** ปิดทุกครั้งหลังนำเสนอ |
 
 3. `npm run db:migrate` แล้ว `npm run db:seed` (รันซ้ำได้ ไม่สร้างข้อมูลซ้ำ)
 4. `npm run dev` แล้วเปิด http://localhost:3000

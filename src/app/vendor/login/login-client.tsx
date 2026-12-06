@@ -1,13 +1,34 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { CircleAlert, LoaderCircle, Store } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CircleAlert, LoaderCircle, Presentation, ShoppingBag, Store } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 
 export function LoginClient() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState(false);
+
+  // Presentation buttons appear only when the server has DEMO_QUICK_LOGIN switched on.
+  useEffect(() => {
+    apiFetch<{ enabled: boolean }>("/api/vendor/demo-login").then((r) => setDemo(r.ok && r.data.enabled));
+  }, []);
+
+  async function quickLogin() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const r = await apiFetch("/api/vendor/demo-login", { method: "POST", body: "{}" });
+    if (r.ok) {
+      router.replace("/vendor");
+      router.refresh();
+      return;
+    }
+    setBusy(false);
+    setError(r.error.message);
+  }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -60,6 +81,24 @@ export function LoginClient() {
           </button>
         </form>
       </div>
+
+      {demo && (
+        <section aria-labelledby="demo-h" className="mt-5 rounded-[6px] border-2 border-dashed border-enamel/60 bg-bill p-5">
+          <h2 id="demo-h" className="flex items-center gap-2 font-bold text-enamel">
+            <Presentation aria-hidden size={18} /> โหมดนำเสนอ
+          </h2>
+          <p className="mt-1 text-sm text-ink-soft">กดเข้าแต่ละฝั่งได้ทันทีโดยไม่ต้องใส่รหัส ปิดโหมดนี้หลังนำเสนอ</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <button type="button" onClick={quickLogin} disabled={busy}
+              className="flex h-12 items-center justify-center gap-2 rounded-[6px] bg-enamel font-semibold text-white hover:brightness-110 disabled:opacity-60">
+              <Store aria-hidden size={18} /> เข้าเป็นร้านค้า
+            </button>
+            <Link href="/" className="flex h-12 items-center justify-center gap-2 rounded-[6px] border-2 border-enamel bg-white font-semibold text-enamel no-underline hover:bg-paper">
+              <ShoppingBag aria-hidden size={18} /> ไปหน้าลูกค้า
+            </Link>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

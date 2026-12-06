@@ -32,6 +32,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}/api/menu`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { ...(process.env as Record<string, string>), NODE_ENV: "production" },
+    env: { ...(process.env as Record<string, string>), NODE_ENV: "production", DEMO_QUICK_LOGIN: "1" }, // presentation mode on for its e2e
   },
 });

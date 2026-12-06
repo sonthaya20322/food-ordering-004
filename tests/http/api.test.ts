@@ -196,6 +196,14 @@ describe("vendor auth", () => {
     expect(r.headers.get("set-cookie")).toMatch(/fo004_vendor=;|Max-Age=0|Expires=Thu, 01 Jan 1970/i);
   });
 
+  it("presentation quick login is OFF by default: not advertised, and the endpoint does not exist", async () => {
+    const info = await api("/api/vendor/demo-login");
+    expect(info.body).toEqual({ enabled: false });
+    const r = await post("/api/vendor/demo-login", {});
+    expect(r.status).toBe(404);
+    expect(r.headers.get("set-cookie")).toBeNull();
+  });
+
   it("logout revokes the session on the server: a saved copy of the cookie stops working", async () => {
     const cookie = await login();
     const other = await login(); // a second device stays logged in

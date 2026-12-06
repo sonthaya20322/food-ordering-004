@@ -11,7 +11,7 @@ const extra = sep >= 0 ? args.slice(sep + 1) : [];
 
 if (existsSync(".env.test.local")) process.loadEnvFile(".env.test.local");
 if (!/_test$/.test(process.env.DB_NAME ?? "")) throw new Error("HTTP tests must use a *_test database");
-const env = { ...process.env, NODE_ENV: "production", PORT };
+const env = { ...process.env, NODE_ENV: "production", PORT, DEMO_QUICK_LOGIN: "0" }; // presentation mode off: prove the default
 const next = ["node_modules/next/dist/bin/next"];
 
 function run(cmd, a, opts = {}) {

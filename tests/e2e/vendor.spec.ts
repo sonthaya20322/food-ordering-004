@@ -320,3 +320,27 @@ test("login locks after 5 wrong passwords, even for the right password", async (
     await withDb((c) => c.query("DELETE FROM login_attempt_004_tb"));
   }
 });
+
+test("presentation mode: one tap signs in as the shop, the other opens the customer menu", async ({ page, request }) => {
+  // playwright.config.ts starts the server with DEMO_QUICK_LOGIN=1 (HTTP tests prove it is off by default)
+  await page.goto("/vendor/login");
+  const demo = page.getByRole("region", { name: "โหมดนำเสนอ" });
+  await expect(demo).toBeVisible();
+  // the normal form is still there
+  await expect(page.getByLabel("ชื่อผู้ใช้")).toBeVisible();
+  await expect(page.getByLabel("รหัสผ่าน")).toBeVisible();
+
+  await demo.getByRole("link", { name: "ไปหน้าลูกค้า" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("food-card").first()).toBeVisible();
+
+  await page.goto("/vendor/login");
+  await page.getByRole("region", { name: "โหมดนำเสนอ" }).getByRole("button", { name: "เข้าเป็นร้านค้า" }).click();
+  await page.waitForURL(/\/vendor$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ออเดอร์วันนี้");
+  expect((await page.request.get("/api/vendor/me")).status()).toBe(200);
+
+  // another site cannot use it to sign a visitor in
+  const evil = await request.post("/api/vendor/demo-login", { data: {}, headers: { origin: "https://evil.example" } });
+  expect(evil.status()).toBe(403);
+});
